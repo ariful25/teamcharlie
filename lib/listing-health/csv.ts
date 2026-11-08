@@ -45,9 +45,10 @@ export type ColumnMap = { rating: number; comment: number; date: number; guest: 
 const HEADER_PATTERNS: Record<keyof ColumnMap, RegExp[]> = {
   rating: [/^(overall[ _]?)?rating$/i, /^stars?$/i, /overall/i, /rating/i, /score/i],
   comment: [/^(public[ _]?)?review$/i, /public/i, /comment/i, /review[ _]?text/i, /^review/i, /^text$/i, /feedback/i],
-  privateNote: [/private/i],
-  date: [/date/i, /submitted|created|posted/i],
-  guest: [/guest/i, /reviewer/i, /author/i, /^name$/i],
+  privateNote: [/private/i, /note[ _]?to[ _]?host/i],
+  date: [/date/i, /submitted|created|posted|published/i],
+  // Not plain /guest/: Airbnb's own export has a "Guests" count column.
+  guest: [/guest[ _]?name/i, /^guest$/i, /reviewer/i, /author/i, /^name$/i],
   listing: [/listing[ _]?id/i, /airbnb/i, /listing/i, /property/i, /unit/i, /url/i],
 };
 

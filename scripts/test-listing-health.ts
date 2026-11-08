@@ -146,6 +146,16 @@ test("columns are matched by header name; private feedback isn't taken as the re
   assert.equal(m.listing, 6);
 });
 
+test("Airbnb's own review export: published date, note to host, no guest count as name", () => {
+  const m = mapColumns(["Review Published", "Public Review", "Note to Host", "Host Response", "Overall Rating", "Cleanliness Rating", "Category Comments", "Confirmation Code", "Check-in", "Check-out", "Nights", "Guests", "Listing Name", "Listing ID"]);
+  assert.equal(m.date, 0);
+  assert.equal(m.comment, 1);
+  assert.equal(m.privateNote, 2);
+  assert.equal(m.rating, 4);
+  assert.equal(m.guest, -1);
+  assert.equal(m.listing, 13);
+});
+
 test("ratings in many formats", () => {
   assert.equal(parseRating("4"), 4);
   assert.equal(parseRating("4.0"), 4);

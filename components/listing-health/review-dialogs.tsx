@@ -12,6 +12,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 
 type ImportResult = {
   imported: number;
+  updated: number;
   duplicates: number;
   skippedCount: number;
   skipped: { line: number; reason: string }[];
@@ -45,8 +46,8 @@ export function ImportReviewsDialog({
 
   async function onFile(file: File | undefined) {
     if (!file) return;
-    if (file.size > 5_000_000) {
-      toast.error("That file is larger than 5 MB.");
+    if (file.size > 10_000_000) {
+      toast.error("That file is larger than 10 MB.");
       return;
     }
     setFileName(file.name);
@@ -56,19 +57,22 @@ export function ImportReviewsDialog({
 
   async function submit() {
     setBusy(true);
+    const json = JSON.stringify({ clientId, propertyId: propertyId ?? null, csv });
+    // Gzipped so a 10 MB file fits under Vercel's 4.5 MB request limit.
+    const gzip = typeof CompressionStream === "function";
     const res = await fetch("/api/listing-health/reviews/import", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clientId, propertyId: propertyId ?? null, csv }),
+      headers: { "Content-Type": gzip ? "application/gzip" : "application/json" },
+      body: gzip ? await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).blob() : json,
     });
     setBusy(false);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      toast.error(data.error ?? "Import failed");
+      toast.error(data.error ?? (res.status === 413 ? "That file is too large to upload." : `Import failed (error ${res.status}). Try again.`));
       return;
     }
     setResult(data);
-    toast.success(`${data.imported} review${data.imported === 1 ? "" : "s"} imported`);
+    toast.success(`${data.imported} review${data.imported === 1 ? "" : "s"} imported${data.updated ? `, ${data.updated} filled in` : ""}`);
     router.refresh();
   }
 
@@ -104,7 +108,7 @@ export function ImportReviewsDialog({
           {result && (
             <div className="space-y-1 rounded-xl border border-border bg-muted/20 p-3 text-xs">
               <p>
-                <b>{result.imported}</b> imported · {result.duplicates} already saved · {result.skippedCount} skipped · {result.unmatchedCount} not matched to a listing
+                <b>{result.imported}</b> imported{result.updated ? ` · ${result.updated} filled in` : ""} · {result.duplicates} already saved · {result.skippedCount} skipped · {result.unmatchedCount} not matched to a listing
               </p>
               {result.skipped.slice(0, 5).map((s) => (
                 <p key={`s${s.line}`} className="text-muted-foreground">

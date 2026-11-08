@@ -112,7 +112,7 @@ export function matchListing(ref: string | null, listings: { id: string; airbnbL
 export async function importReviews(input: { teamId: string; actorId: string; clientId: string; propertyId?: string | null; csv: string }) {
   const client = await prisma.client.findFirst({ where: { id: input.clientId, teamId: input.teamId } });
   if (!client) throw new ListingHealthError("Client not found.", 404);
-  if (input.csv.length > 5_000_000) throw new ListingHealthError("That file is too large (5 MB max).");
+  if (input.csv.length > 10_000_000) throw new ListingHealthError("That file is too large (10 MB max).");
 
   const listings = await prisma.propertyKnowledgeItem.findMany({
     where: { clientId: client.id },
@@ -149,15 +149,56 @@ export async function importReviews(input: { teamId: string; actorId: string; cl
       createdById: input.actorId,
     });
   }
-  const created = data.length ? await prisma.listingReview.createMany({ data, skipDuplicates: true }) : { count: 0 };
+  const updated = await upgradeDatelessImports(data);
+  const fresh = data.filter((d) => !updated.has(d));
+  const created = fresh.length ? await prisma.listingReview.createMany({ data: fresh, skipDuplicates: true }) : { count: 0 };
   return {
     imported: created.count,
-    duplicates: data.length - created.count,
+    updated: updated.size,
+    duplicates: fresh.length - created.count,
     skipped: skipped.slice(0, 20),
     skippedCount: skipped.length,
     unmatched: unmatched.slice(0, 20),
     unmatchedCount: unmatched.length,
   };
+}
+
+// Imports read before Airbnb's own export was understood saved no date (its
+// "Review Published" column), so their fingerprint is date-less. Re-importing
+// the file fills those rows in place instead of saving every review twice.
+async function upgradeDatelessImports(data: Prisma.ListingReviewCreateManyInput[]) {
+  const upgraded = new Set<Prisma.ListingReviewCreateManyInput>();
+  const dated = data.filter((d) => d.reviewDate);
+  if (!dated.length) return upgraded;
+  const legacy = new Map(dated.map((d) => [d, reviewFingerprint({ rating: d.rating, comment: d.comment, reviewDate: null })]));
+  const existing = await prisma.listingReview.findMany({
+    where: {
+      propertyId: { in: Array.from(new Set(dated.map((d) => d.propertyId))) },
+      fingerprint: { in: Array.from(new Set([...legacy.values(), ...dated.map((d) => d.fingerprint)])) },
+    },
+    select: { id: true, propertyId: true, fingerprint: true, source: true, reviewDate: true },
+  });
+  const taken = new Set(existing.map((e) => `${e.propertyId}|${e.fingerprint}`));
+  const old = new Map(existing.filter((e) => e.source === "IMPORT" && !e.reviewDate).map((e) => [`${e.propertyId}|${e.fingerprint}`, e.id]));
+  const rows: { id: string; date: string; guest: string | null; note: string | null; fp: string }[] = [];
+  for (const d of dated) {
+    const key = `${d.propertyId}|${legacy.get(d)}`;
+    const id = old.get(key);
+    if (!id || taken.has(`${d.propertyId}|${d.fingerprint}`)) continue;
+    old.delete(key); // one old row per review, even when two share a text
+    taken.add(`${d.propertyId}|${d.fingerprint}`);
+    rows.push({ id, date: new Date(d.reviewDate!).toISOString(), guest: d.guestName ?? null, note: d.privateNote ?? null, fp: d.fingerprint });
+    upgraded.add(d);
+  }
+  for (let i = 0; i < rows.length; i += 1000) {
+    const chunk = rows.slice(i, i + 1000);
+    await prisma.$executeRaw`
+      UPDATE "ListingReview" AS r
+      SET "reviewDate" = CAST(v.d AS timestamp), "guestName" = v.g, "privateNote" = v.n, "fingerprint" = v.f
+      FROM unnest(${chunk.map((c) => c.id)}::text[], ${chunk.map((c) => c.date)}::text[], ${chunk.map((c) => c.guest)}::text[], ${chunk.map((c) => c.note)}::text[], ${chunk.map((c) => c.fp)}::text[]) AS v(id, d, g, n, f)
+      WHERE r."id" = v.id`;
+  }
+  return upgraded;
 }
 
 export async function addReview(input: { teamId: string; actorId: string; propertyId: string; rating: number; comment: string; guestName?: string | null; reviewDate?: string | null; privateNote?: string | null }) {
