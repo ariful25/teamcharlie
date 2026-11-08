@@ -18,17 +18,5 @@ export default async function PerformancePage(props: { searchParams: Promise<{ c
   const clientId = clients.some((c) => c.id === searchParams.clientId) ? searchParams.clientId! : null;
   const data = await getPerformance(scope, clientId, period);
 
-  return (
-    <PerformanceDashboard
-      clients={clients}
-      clientId={clientId}
-      period={period}
-      range={data.range}
-      rows={data.rows}
-      total={data.total}
-      currency={data.currency}
-      calendarsConnected={data.calendarsConnected}
-      marketSource={data.marketSource}
-    />
-  );
+  return <PerformanceDashboard clients={clients} clientId={clientId} period={period} data={data} />;
 }

@@ -53,7 +53,8 @@ export function rangeNights(range: DayRange) {
   return Math.max(0, Math.round((ms(range.to) - ms(range.from)) / DAY));
 }
 
-export function listingPerformance(range: DayRange, stays: StayInput[], blocks: BlockInput[]): Performance {
+/** Which nights in the range are booked, which are blocked, and what each priced night earned. */
+function nightSets(range: DayRange, stays: StayInput[], blocks: BlockInput[]) {
   const booked = new Set<string>();
   const priced = new Map<string, { room: number; payout: number }>();
   let estimatedStays = 0;
@@ -73,7 +74,11 @@ export function listingPerformance(range: DayRange, stays: StayInput[], blocks: 
 
   const blocked = new Set<string>();
   for (const b of blocks) if (b.kind === "BLOCKED") for (const night of nightsOf(b.start, b.end, range)) if (!booked.has(night)) blocked.add(night);
+  return { booked, blocked, priced, estimatedStays };
+}
 
+export function listingPerformance(range: DayRange, stays: StayInput[], blocks: BlockInput[]): Performance {
+  const { booked, blocked, priced, estimatedStays } = nightSets(range, stays, blocks);
   const nights = rangeNights(range);
   const availableNights = nights - blocked.size;
   let roomCents = 0;
@@ -129,6 +134,50 @@ export const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: "thisMonth", label: "This month" },
   { key: "lastMonth", label: "Last month" },
 ];
+
+export type DayPoint = { date: string; booked: number; available: number };
+
+/** Portfolio occupancy night by night: how many listings were booked, out of those that could be sold. */
+export function dailyOccupancy(range: DayRange, listings: { stays: StayInput[]; blocks: BlockInput[] }[]): DayPoint[] {
+  const days: DayPoint[] = [];
+  for (let t = ms(range.from); t < ms(range.to); t += DAY) days.push({ date: iso(t), booked: 0, available: listings.length });
+  const index = new Map(days.map((d, i) => [d.date, i]));
+  for (const l of listings) {
+    const { booked, blocked } = nightSets(range, l.stays, l.blocks);
+    for (const night of booked) days[index.get(night)!]!.booked++;
+    for (const night of blocked) days[index.get(night)!]!.available--;
+  }
+  return days;
+}
+
+/**
+ * The stretch to compare against, only when both are finished: a period that
+ * runs into the future is still filling up, so a change would mislead.
+ */
+export function previousRange(key: PeriodKey, range: DayRange): DayRange | null {
+  if (key === "last30") return { from: iso(ms(range.from) - 30 * DAY), to: range.from };
+  if (key === "lastMonth") {
+    const [y, m] = range.from.split("-").map(Number);
+    return { from: iso(Date.UTC(y!, m! - 2, 1)), to: range.from };
+  }
+  return null;
+}
+
+export type Flag = "CALENDAR_ERROR" | "NO_CALENDAR" | "NO_BOOKINGS" | "LOW_OCCUPANCY" | "UNPRICED" | "ESTIMATED";
+
+export const LOW_OCCUPANCY = 0.45;
+
+/** What a person should look at on this listing, most urgent first. */
+export function flagsFor(perf: Performance, calendar: "CONNECTED" | "ERROR" | "NONE"): Flag[] {
+  const flags: Flag[] = [];
+  if (calendar === "ERROR") flags.push("CALENDAR_ERROR");
+  if (perf.availableNights > 0 && perf.bookedNights === 0) flags.push("NO_BOOKINGS");
+  else if (perf.occupancy != null && perf.occupancy < LOW_OCCUPANCY) flags.push("LOW_OCCUPANCY");
+  if (perf.pricedNights < perf.bookedNights) flags.push("UNPRICED");
+  if (perf.estimatedStays > 0) flags.push("ESTIMATED");
+  if (calendar === "NONE") flags.push("NO_CALENDAR");
+  return flags;
+}
 
 /** `today` is the team's calendar day (yyyy-MM-dd). */
 export function periodRange(key: PeriodKey, today: string): DayRange {

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readStayMoney, toCents } from "../lib/performance/payout";
 import { isAirbnbCalendarUrl, parseCalendar } from "../lib/performance/ical";
-import { listingPerformance, periodRange, totalPerformance } from "../lib/performance/calc";
+import { dailyOccupancy, flagsFor, listingPerformance, periodRange, previousRange, totalPerformance } from "../lib/performance/calc";
 import { CONFIRMED, CONFIRMED_WITH_PAYOUT, UPDATED } from "./fixtures/airbnb-emails";
 
 let passed = 0;
@@ -148,6 +148,35 @@ test("periods: months wrap the year, ranges end exclusive", () => {
   assert.deepEqual(periodRange("lastMonth", "2026-01-15"), { from: "2025-12-01", to: "2026-01-01" });
   assert.deepEqual(periodRange("thisMonth", "2026-12-31"), { from: "2026-12-01", to: "2027-01-01" });
   assert.deepEqual(periodRange("next30", "2026-11-08"), { from: "2026-11-08", to: "2026-12-08" });
+});
+
+test("night by night: blocked nights leave the count of sellable listings", () => {
+  const range = { from: "2026-11-01", to: "2026-11-04" };
+  const days = dailyOccupancy(range, [
+    { stays: [{ checkIn: "2026-11-01", checkOut: "2026-11-03", roomCents: null, payoutCents: null, bookedNights: null }], blocks: [] },
+    { stays: [], blocks: [{ start: "2026-11-02", end: "2026-11-03", kind: "BLOCKED" }, { start: "2026-11-03", end: "2026-11-04", kind: "RESERVED" }] },
+  ]);
+  assert.deepEqual(days, [
+    { date: "2026-11-01", booked: 1, available: 2 },
+    { date: "2026-11-02", booked: 1, available: 1 },
+    { date: "2026-11-03", booked: 1, available: 2 },
+  ]);
+});
+
+test("comparison only between finished periods of the same length", () => {
+  assert.deepEqual(previousRange("last30", periodRange("last30", "2026-11-08")), { from: "2026-09-09", to: "2026-10-09" });
+  assert.deepEqual(previousRange("lastMonth", periodRange("lastMonth", "2026-01-15")), { from: "2025-11-01", to: "2025-12-01" });
+  assert.equal(previousRange("next30", periodRange("next30", "2026-11-08")), null);
+  assert.equal(previousRange("thisMonth", periodRange("thisMonth", "2026-11-08")), null);
+});
+
+test("flags: calendar errors first, empty listings never also called low", () => {
+  const empty = listingPerformance(NOV, [], []);
+  assert.deepEqual(flagsFor(empty, "ERROR"), ["CALENDAR_ERROR", "NO_BOOKINGS"]);
+  const low = listingPerformance(NOV, [{ checkIn: "2026-11-01", checkOut: "2026-11-04", roomCents: null, payoutCents: null, bookedNights: null }], []);
+  assert.deepEqual(flagsFor(low, "NONE"), ["LOW_OCCUPANCY", "UNPRICED", "NO_CALENDAR"]);
+  const blocked = listingPerformance(NOV, [], [{ start: "2026-10-01", end: "2027-01-01", kind: "BLOCKED" }]);
+  assert.deepEqual(flagsFor(blocked, "CONNECTED"), []);
 });
 
 console.log(`\n${passed} passed`);
