@@ -19,6 +19,7 @@ import {
   Wallet,
   Users,
   Star,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { IconTooltip } from "@/components/ui/tooltip";
@@ -85,6 +86,21 @@ export function Sidebar({
             </Link>
           );
         })}
+
+        {permissions.canManageKnowledgeBase(user.role as AppRole) && (
+          <Link
+            href="/performance"
+            className={cn(
+              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors",
+              pathname?.startsWith("/performance")
+                ? "bg-primary/15 text-primary glow-border"
+                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            )}
+          >
+            <TrendingUp className="h-4 w-4" />
+            Performance
+          </Link>
+        )}
 
         {permissions.canEditAttendance(user.role as AppRole) && (
           <Link

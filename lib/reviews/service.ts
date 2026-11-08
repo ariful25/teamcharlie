@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { readStayMoney } from "@/lib/performance/payout";
 import { getTeamTimezone } from "@/lib/team-timezone";
 import { startOfDayUTC } from "@/lib/time";
 import { notifyTaskCreated } from "@/lib/notifications";
@@ -234,6 +235,12 @@ export async function linkReviewToStay(
 export type InboundMessage = { id: string; subject: string; from: string; date: string; body: string };
 
 /** `now` is the real clock, except in tests that replay dated emails. */
+/** The booking email's HOST PAYOUT as GuestStay fields, or null when it has none. */
+export function stayMoneyData(body: string) {
+  const m = readStayMoney(body);
+  return m ? { currency: m.currency, roomCents: m.roomCents, payoutCents: m.payoutCents, bookedNights: m.nights } : null;
+}
+
 export async function ingestAirbnbEmails(teamId: string, messages: InboundMessage[], now: Date = new Date()) {
   const settings = await prisma.teamSettings.findUnique({ where: { teamId }, select: { reviewInboxCreatedById: true } });
   const actorId = settings?.reviewInboxCreatedById ?? null;
@@ -255,6 +262,7 @@ export async function ingestAirbnbEmails(teamId: string, messages: InboundMessag
     const receivedAt = isNaN(Date.parse(m.date)) ? new Date() : new Date(m.date);
     const read = readAirbnbEmail({ subject: m.subject, from: m.from, body: m.body, date: receivedAt });
     const listing = matchListing(read.listingRef, listings) as Listing | null;
+    const money = read.kind === "CONFIRMED" ? stayMoneyData(m.body) : null;
     const base = { teamId, externalId: m.id, subject: m.subject.slice(0, 500), fromAddress: m.from.slice(0, 300), receivedAt, kind: read.kind };
 
     if (read.kind === "OTHER") {
@@ -284,6 +292,7 @@ export async function ingestAirbnbEmails(teamId: string, messages: InboundMessag
             checkIn: read.checkIn ? day(read.checkIn) : null,
             checkOut: read.checkOut ? day(read.checkOut) : null,
             stage: read.kind === "CANCELLED" ? "CANCELLED" : "BOOKED",
+            ...money,
           },
         });
         await log(stay.id, read.kind === "CANCELLED" ? "CANCELLED" : read.kind === "ALTERED" ? "ALTERED" : "BOOKED", m.subject, null, receivedAt);
@@ -317,6 +326,7 @@ export async function ingestAirbnbEmails(teamId: string, messages: InboundMessag
             changes.push(`checkout ${existing.checkOut?.toISOString().slice(0, 10) ?? "?"} → ${dates.checkOut}`);
           }
           if (read.guests && read.guests !== existing.guests) data.guests = read.guests;
+          if (money && existing.payoutCents == null) Object.assign(data, money);
           if (!existing.propertyId && listing) data.property = { connect: { id: listing.id } };
           if (Object.keys(data).length) await prisma.guestStay.update({ where: { id: existing.id }, data });
           await log(existing.id, read.kind === "ALTERED" ? "ALTERED" : "BOOKED", changes.join(", ") || m.subject, null, receivedAt);

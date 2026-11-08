@@ -24,6 +24,7 @@ import {
   LogOut,
   Download,
   Share,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { permissions, type AppRole } from "@/lib/auth";
@@ -46,6 +47,7 @@ function moreItems(role: AppRole) {
     { href: "/knowledge-base", label: "Knowledge base", icon: FileSpreadsheet },
     { href: "/listing-health", label: "Listing health", icon: HeartPulse },
     { href: "/reviews", label: "Reviews", icon: Star },
+    ...(permissions.canManageKnowledgeBase(role) ? [{ href: "/performance", label: "Performance", icon: TrendingUp }] : []),
     ...(permissions.canEditAttendance(role) ? [{ href: "/attendance/admin", label: "Team attendance", icon: ShieldCheck }] : []),
     ...(permissions.canManagePayroll(role) ? [{ href: "/payroll", label: "Payroll", icon: Wallet }] : []),
     { href: "/clients", label: "Clients", icon: Building2 },

@@ -283,3 +283,73 @@ WHAT TO WORK ON
    Stains
 `,
 };
+
+// "Reservation confirmed" with the money sections (Nov 2026). Guest, code and
+// listing replaced; amounts, labels and line breaks are Airbnb's own.
+export const CONFIRMED_WITH_PAYOUT = {
+  from: FROM,
+  date: "2026-11-07T02:21:17Z",
+  subject: "Reservation confirmed - Ana Reyes arrives Nov 8",
+  body: `%opentrack%
+
+NEW BOOKING CONFIRMED! ANA ARRIVES NOV 8.
+
+Send a message to confirm check-in details or welcome Ana.
+
+https://www.airbnb.com/hosting/reservations/details/HMZZ11YY22?isPending=true Ana Reyes
+
+                                                            Identity verified · 30 reviews
+
+                                                            Myrtle Beach, SC
+
+https://www.airbnb.com/rooms/1500000000000000001?c=x
+
+COZY & MODERN HOME CLOSE TO UPTOWN & AIRPORT
+
+Entire home/apt
+
+Check-in Checkout
+
+Sun, Nov 8 Thu, Nov 12
+
+4:00 PM 11:00 AM
+
+GUESTS
+
+3 adults
+
+CONFIRMATION CODE
+HMZZ11YY22
+
+GUEST PAID
+
+$85.83 x 4 nights $343.30
+
+Cleaning fee $138.00
+
+Guest service fee $0.00
+
+Taxes $78.21
+
+Discount from Airbnb -$12.03
+
+TOTAL (USD) $547.48
+
+HOST PAYOUT
+
+4 nights room fee $353.00
+
+Cleaning fee $138.00
+
+Nightly rate adjustment -$9.70
+
+Host service fee (15.5%) -$74.60
+
+YOU EARN $406.70
+
+View earningsView earnings
+
+CANCELLATIONS
+Your cancellation policy for guests is Firm
+`,
+};

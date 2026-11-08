@@ -242,18 +242,18 @@ model Team {
 // tasks and notices. Admin and HR see all squads; everyone else sees only
 // their own (lib/scope.ts).
 model Squad {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
   teamId    String
-  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team      Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   name      String
-  active    Boolean  @default(true)
+  active    Boolean      @default(true)
   users     User[]
   clients   Client[]
   tasks     Task[]
   notices   Notice[]
   invites   TeamInvite[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   @@unique([teamId, name])
 }
@@ -639,11 +639,11 @@ model Task {
   // `date`'s month+day directly, so it needs no field of its own.
   repeatDayOfMonth    Int?
 
-  teamId String
-  team   Team   @relation(fields: [teamId], references: [id])
+  teamId  String
+  team    Team    @relation(fields: [teamId], references: [id])
   // The team the task belongs to: its client's team, else the assignee's.
   squadId String?
-  squad   Squad? @relation(fields: [squadId], references: [id])
+  squad   Squad?  @relation(fields: [squadId], references: [id])
 
   // Soft delete — a task with an audit trail (completedAt/completedBy) must
   // not be destroyable without a trace. Every read query filters
@@ -748,6 +748,13 @@ model PropertyKnowledgeItem {
   updatedAt DateTime @updatedAt
 
   stays GuestStay[]
+
+  // Airbnb calendar export link (lib/performance/ical.ts), encrypted: anyone
+  // holding it can read the calendar.
+  calendarUrl      String?
+  calendarSyncedAt DateTime?
+  calendarError    String?
+  calendarBlocks   CalendarBlock[]
 
   @@unique([clientId, airbnbUrl])
   @@index([clientId])
@@ -1026,11 +1033,11 @@ model Notice {
   authorId String
   author   User   @relation("NoticeAuthor", fields: [authorId], references: [id])
 
-  teamId String
-  team   Team   @relation(fields: [teamId], references: [id])
+  teamId  String
+  team    Team    @relation(fields: [teamId], references: [id])
   // Null is a company-wide notice (posted by Admin or HR).
   squadId String?
-  squad   Squad? @relation(fields: [squadId], references: [id])
+  squad   Squad?  @relation(fields: [squadId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1397,6 +1404,12 @@ model GuestStay {
   guestReviewedAt   DateTime?
   rating            Int?
   reviewId          String?
+  // From the booking email's HOST PAYOUT (lib/performance/payout.ts). Null
+  // when we never saw it; "Reservation updated" emails carry no amounts.
+  currency          String?
+  roomCents         Int?
+  payoutCents       Int?
+  bookedNights      Int?
   events            StayEvent[]
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
@@ -1404,6 +1417,24 @@ model GuestStay {
   @@unique([teamId, confirmationCode])
   @@index([teamId, stage])
   @@index([teamId, checkOut])
+}
+
+// A stretch of a listing's Airbnb calendar: reserved or blocked. Future rows
+// are replaced on every sync; past ones stay as history, since Airbnb's
+// export drops them.
+model CalendarBlock {
+  id         String                @id @default(cuid())
+  propertyId String
+  property   PropertyKnowledgeItem @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  uid        String
+  start      DateTime // first night (UTC midnight)
+  end        DateTime // checkout day, exclusive
+  kind       String // RESERVED | BLOCKED
+  code       String?
+  createdAt  DateTime              @default(now())
+
+  @@unique([propertyId, uid])
+  @@index([propertyId, end])
 }
 
 model StayEvent {

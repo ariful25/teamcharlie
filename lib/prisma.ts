@@ -7,7 +7,9 @@ function createClient() {
     // omits them unless it explicitly opts back in (only sign-in does, in
     // lib/auth.ts). Before this, full user rows reached employees' browsers
     // via /api/users and the Tasks pages.
-    omit: { user: { passwordHash: true } },
+    // Same for listings' calendar export links (encrypted, but a secret):
+    // only lib/performance/service.ts opts back in.
+    omit: { user: { passwordHash: true }, propertyKnowledgeItem: { calendarUrl: true } },
   });
 }
 
