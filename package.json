@@ -17,6 +17,7 @@
     "test:portal": "tsx scripts/test-portal.ts",
     "test:security": "tsx scripts/test-security.ts",
     "test:reviews-e2e": "tsx scripts/e2e-review-emails.ts",
+    "test:retention-e2e": "tsx scripts/test-retention-e2e.ts",
     "test:payroll": "tsx scripts/test-payroll.ts",
     "test:performance": "tsx scripts/test-performance.ts",
     "db:generate": "prisma generate",

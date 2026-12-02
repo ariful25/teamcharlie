@@ -60,6 +60,9 @@ jobs:
       - name: Airbnb emails end to end (real layouts through the review pipeline)
         run: npm run test:reviews-e2e
 
+      - name: Old email text is cleared after 90 days
+        run: npm run test:retention-e2e
+
       - name: Build
         run: npx next build
 

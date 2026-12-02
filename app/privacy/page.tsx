@@ -114,7 +114,11 @@ export default function PrivacyPage() {
 
       <Section title="How long we keep it">
         <p>
-          Data stays while the company&apos;s workspace is active. When a person leaves, the company deactivates their account. Work records and payroll may need
+          The full text of an Airbnb email is kept for 90 days, then cleared. What was read from it, such as dates, amounts and the review, stays with the
+          booking. An email still waiting for a person in the Review inbox keeps its text until it is dealt with.
+        </p>
+        <p>
+          Everything else stays while the company&apos;s workspace is active. When a person leaves, the company deactivates their account. Work records and payroll may need
           to be kept afterwards because employment and tax rules require it. A company can ask us to close its workspace at <Mail />, and we then delete its
           data, except where the law requires us to keep something.
         </p>

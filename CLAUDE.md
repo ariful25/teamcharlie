@@ -117,7 +117,11 @@ message threads are never ingested (OTHER emails keep no body). Stages and
 rules are pure in `pipeline.ts`; each stage gets at most one open task
 (`sourceRef stay:<id>:<step>`), and completing that task on the Tasks board
 advances the stay (`onStayTaskCompleted`). Messages are sent by people in
-Airbnb/Akia — the app never messages guests. Templates must stay inside
+Airbnb/Akia — the app never messages guests. The raw email text
+(`ReviewInboxItem.body`) is cleared after 90 days by the retention cron
+(`lib/reviews/retention.ts`, `npm run test:retention-e2e`), except while an
+item waits in the Review inbox; `/privacy` promises this, so change both
+together. Templates must stay inside
 Airbnb's Reviews Policy (no incentives, pressure or review swaps —
 `policyWarnings()` flags them).
 
