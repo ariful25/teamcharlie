@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { Radar } from "lucide-react";
 import { BrandPanel } from "./brand-panel";
 
@@ -28,10 +29,43 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
             {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
           </div>
           {children}
+          <LegalLinks />
         </motion.div>
       </div>
       <BrandPanel />
     </div>
+  );
+}
+
+/** Under every sign-in and sign-up card: the pages anyone can read before an account exists. */
+export function LegalLinks() {
+  return (
+    <p className="mt-5 flex justify-center gap-3 text-[11px] text-muted-foreground">
+      <Link href="/privacy" className="hover:text-foreground">
+        Privacy
+      </Link>
+      <span aria-hidden>·</span>
+      <Link href="/terms" className="hover:text-foreground">
+        Terms
+      </Link>
+    </p>
+  );
+}
+
+/** Under the button that creates an account: the one line of consent the terms rely on. */
+export function ConsentNote({ action }: { action: string }) {
+  return (
+    <p className="text-center text-xs text-muted-foreground">
+      By {action} you agree to the{" "}
+      <Link href="/terms" className="font-medium text-primary hover:brightness-110">
+        Terms
+      </Link>{" "}
+      and{" "}
+      <Link href="/privacy" className="font-medium text-primary hover:brightness-110">
+        Privacy policy
+      </Link>
+      .
+    </p>
   );
 }
 

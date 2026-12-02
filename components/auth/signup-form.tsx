@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Building2, Loader2, Lock, Mail, User } from "lucide-react";
 import { AuthField } from "./auth-field";
-import { FormError, submitButtonClass } from "./auth-card";
+import { ConsentNote, FormError, submitButtonClass } from "./auth-card";
 import { TimezoneSelect } from "./timezone-select";
 
 export function SignupForm() {
@@ -94,6 +94,7 @@ export function SignupForm() {
         )}
       </button>
 
+      <ConsentNote action="creating a company" />
       <p className="text-center text-xs text-muted-foreground">
         You&apos;ll be the admin. Add your teams and people from Settings.
       </p>

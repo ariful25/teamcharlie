@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Loader2, Lock, Mail, User } from "lucide-react";
 import { AuthField } from "@/components/auth/auth-field";
-import { FormError, submitButtonClass } from "@/components/auth/auth-card";
+import { ConsentNote, FormError, submitButtonClass } from "@/components/auth/auth-card";
 import { AUTH_ERROR_ACCOUNT_DISABLED, AUTH_ERROR_TOO_MANY_ATTEMPTS } from "@/lib/auth-errors";
 
 function loginError(code: string) {
@@ -92,6 +92,7 @@ export function PortalJoinForm({ token, email, name: invitedName }: { token: str
       <button type="submit" disabled={loading} className={submitButtonClass}>
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Open my portal"}
       </button>
+      <ConsentNote action="opening your portal" />
     </form>
   );
 }

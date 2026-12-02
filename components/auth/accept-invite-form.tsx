@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Loader2, Lock, Mail, User } from "lucide-react";
 import { AuthField } from "./auth-field";
-import { FormError, submitButtonClass } from "./auth-card";
+import { ConsentNote, FormError, submitButtonClass } from "./auth-card";
 
 export function AcceptInviteForm({ token, email, name: invitedName }: { token: string; email: string; name?: string | null }) {
   const router = useRouter();
@@ -63,6 +63,7 @@ export function AcceptInviteForm({ token, email, name: invitedName }: { token: s
           "Join team"
         )}
       </button>
+      <ConsentNote action="joining" />
     </form>
   );
 }

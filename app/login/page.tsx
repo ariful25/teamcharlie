@@ -11,6 +11,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AUTH_ERROR_ACCOUNT_DISABLED, AUTH_ERROR_TOO_MANY_ATTEMPTS } from "@/lib/auth-errors";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { BrandPanel, FEATURES } from "@/components/auth/brand-panel";
+import { LegalLinks } from "@/components/auth/auth-card";
 
 function ForgotPasswordDialog() {
   const [open, setOpen] = useState(false);
@@ -192,6 +193,7 @@ function LoginForm() {
           </Link>{" "}
           or ask your admin for an invite link.
         </p>
+        <LegalLinks />
 
         <div className="mt-5 grid grid-cols-3 gap-2 border-t border-border pt-5 lg:hidden">
           {FEATURES.map((f) => (
