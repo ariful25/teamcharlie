@@ -2,8 +2,7 @@ import { getScope } from "@/lib/scope";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { permissions } from "@/lib/auth";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { getTeamTimezone } from "@/lib/team-timezone";
 import { dayKey, startOfDayUTC } from "@/lib/time";
 import { getEmployeeShifts, getPeriodSummary, monthRange } from "@/lib/queries/attendance";
@@ -15,7 +14,7 @@ export default async function EmployeeAttendancePage(props: { params: Promise<{ 
   const params = await props.params;
   const currentUser = await getCurrentUser();
   const scope = await getScope(currentUser);
-  const canReview = permissions.canEditAttendance(currentUser.role);
+  const canReview = can(currentUser, "editAttendance");
   // Employees can only see their own history.
   if (!canReview && params.userId !== currentUser.id) redirect("/attendance");
 

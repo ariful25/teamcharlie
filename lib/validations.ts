@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { seriesProblem } from "@/lib/tasks/recurrence";
 import { isAirbnbUrl, MANUAL_KNOWLEDGE_STATUSES } from "@/lib/services/property-knowledge";
 
 export const taskSchema = z.object({
@@ -25,11 +26,34 @@ export const taskSchema = z.object({
   // `date` (see generateRecurringTaskInstances).
   repeatDayOfMonth: z.number().min(1).max(31).optional().nullable(),
 })
-  // A Weekly/Custom series with no days selected would be saved as a hidden
-  // template that never fires — reject it instead of silently creating it.
-  .refine((d) => !(d.repeatMode === "WEEKLY" || d.repeatMode === "CUSTOM") || d.repeatDays.length > 0, {
-    message: "Pick at least one day for a weekly repeat",
-    path: ["repeatDays"],
+  // A recurring task needs a shift (it goes to whoever works it each day,
+  // never to one fixed person), and a weekly one needs at least one day.
+  .superRefine((d, ctx) => {
+    const problem = seriesProblem(d);
+    if (problem) ctx.addIssue({ code: "custom", message: problem, path: [d.shiftTypeId ? "repeatDays" : "shiftTypeId"] });
+  });
+
+// Editing a recurring task itself (Tasks, Recurring): what it is, which shift
+// it belongs to and when it repeats. Applies from the next copy it makes.
+export const seriesSchema = z
+  .object({
+    title: z.string().trim().min(2, "Task name is required"),
+    clientId: z.string().optional().nullable(),
+    propertyName: z.string().optional().nullable(),
+    categoryId: z.string().optional().nullable(),
+    shiftTypeId: z.string().optional().nullable(),
+    startTime: z.string().optional().nullable(),
+    dueTime: z.string().optional().nullable(),
+    priority: z.enum(["NORMAL", "IMPORTANT", "URGENT"]),
+    notes: z.string().optional().nullable(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    repeatMode: z.enum(["DAILY", "WEEKLY", "CUSTOM", "MONTHLY", "YEARLY"]),
+    repeatDays: z.array(z.number().min(0).max(6)).default([]),
+    repeatDayOfMonth: z.number().min(1).max(31).optional().nullable(),
+  })
+  .superRefine((d, ctx) => {
+    const problem = seriesProblem(d);
+    if (problem) ctx.addIssue({ code: "custom", message: problem, path: [d.shiftTypeId ? "repeatDays" : "shiftTypeId"] });
   });
 
 // The lightweight status/priority/reassignment PATCH (Kanban drag, "Complete"

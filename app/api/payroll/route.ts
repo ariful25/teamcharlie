@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PayrollError, finalizePayroll, getPayroll, reopenPayroll, setAdjustment, upsertSalary } from "@/lib/payroll/service";
 
@@ -26,7 +25,7 @@ const schema = z.discriminatedUnion("action", [
 async function requireAdmin() {
   const user = await getCurrentUserOrNull();
   if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (!permissions.canManagePayroll(user.role)) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  if (!can(user, "managePayroll")) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   return { user };
 }
 

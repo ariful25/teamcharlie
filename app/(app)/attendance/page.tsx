@@ -1,8 +1,7 @@
 import { getScope } from "@/lib/scope";
 import Link from "next/link";
 import { CalendarClock, ShieldCheck } from "lucide-react";
-import { permissions } from "@/lib/auth";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getTeamTimezone } from "@/lib/team-timezone";
 import { dayAsTeamInstant, dayKey, formatDateLong, startOfDayUTC } from "@/lib/time";
@@ -33,7 +32,7 @@ export default async function AttendancePage(
   const currentUser = await getCurrentUser();
   const scope = await getScope(currentUser);
   const tz = await getTeamTimezone(currentUser.teamId);
-  const isLead = permissions.canEditAttendance(currentUser.role);
+  const isLead = can(currentUser, "editAttendance");
 
   const now = new Date();
   const today = startOfDayUTC(now, tz);

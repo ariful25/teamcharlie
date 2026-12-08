@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { isCompanyWide, permissions, type AppRole } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
+import { isCompanyWide, type AppRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ListingHealthError } from "./service";
 
@@ -12,7 +12,7 @@ type Target = { propertyId?: string; reviewId?: string; stayId?: string; clientI
 export async function requireListingManager(target: Target = {}) {
   const user = await getCurrentUserOrNull();
   if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (!permissions.canManageKnowledgeBase(user.role)) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  if (!can(user, "manageKnowledgeBase")) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   if (!isCompanyWide(user.role) && !(await ownTeamOwns(user.teamId, user.squadId, target))) {
     return { error: NextResponse.json({ error: "Not found" }, { status: 404 }) };
   }

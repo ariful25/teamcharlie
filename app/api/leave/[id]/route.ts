@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { cancelLeave, reviewLeave } from "@/lib/leave/service";
 import { pushLeaveDecided } from "@/lib/push/notify";
 import { attendanceErrorResponse } from "@/lib/attendance/http";
@@ -13,7 +12,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const params = await props.params;
   const user = await getCurrentUserOrNull();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canEditAttendance(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can(user, "editAttendance")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const parsed = schema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   try {

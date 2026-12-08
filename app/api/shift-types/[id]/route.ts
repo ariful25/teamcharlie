@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { shiftTypeSchema } from "@/lib/validations";
 
@@ -9,7 +8,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!permissions.canManageShiftSchedule(currentUser.role)) {
+  if (!can(currentUser, "manageShiftSchedule")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -31,7 +30,7 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: s
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!permissions.canManageShiftSchedule(currentUser.role)) {
+  if (!can(currentUser, "manageShiftSchedule")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

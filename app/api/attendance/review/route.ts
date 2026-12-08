@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { reviewRecord } from "@/lib/services/attendance";
 import { attendanceReviewSchema } from "@/lib/validations";
 import { attendanceErrorResponse } from "@/lib/attendance/http";
@@ -10,7 +9,7 @@ import { attendanceErrorResponse } from "@/lib/attendance/http";
 export async function POST(req: NextRequest) {
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canEditAttendance(currentUser.role)) {
+  if (!can(currentUser, "editAttendance")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const parsed = attendanceReviewSchema.safeParse(await req.json().catch(() => ({})));

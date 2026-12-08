@@ -53,6 +53,21 @@ never creates or changes an admin. Unmatched guest stays and the review
 inbox are shared triage for every team. `npm run test:security` covers
 cross-team access inside one company.
 
+## Permissions
+
+Who may do what is per company, set by admins in Settings, Permissions.
+The catalog is pure in `lib/permissions/catalog.ts` (`npm run test:permissions`):
+each action has today's default and the roles it may ever be given
+(`grantable`). Payroll never goes below HR; company settings, AI keys,
+integrations, Google Sheets and the teams themselves stay admin-only, and the
+Permissions page itself is admin-only, never a box. With nothing saved,
+every role has exactly the rules that were hard-coded before (the test pins
+this). Check with `can(user, "action")` or `await userCan("action")` from
+`lib/session.ts`; `readUser()` resolves the company's grants on every
+request, so a change applies on the next click. A box never crosses the team
+wall: a lead given "Add and edit clients" adds to their own team and can't
+move a client out. Every change is logged in `PermissionChange`.
+
 ## Client portal
 
 `/portal` is the property owner's own login (separate `ClientUser` table and
@@ -143,6 +158,17 @@ recurring tasks that belong to a shift appear when that shift starts and
 are never marked overdue before then; one-off tasks and shift-less
 recurring tasks are there from the start of the team's day. The dashboard's
 operations table uses the same rules; its stats still count the whole day.
+Tasks dated after today, and recurring tasks not due today, are listed under
+"Coming up" on the board so a saved task never seems to vanish.
+
+Recurring tasks belong to a shift, never one person: each day's copy goes to
+whoever works that shift (`seriesProblem()` in `lib/tasks/recurrence.ts`,
+enforced by `taskSchema`). They're created, edited and deleted on
+`/tasks/recurring` (`/api/tasks/series/[id]`), gated by the
+`manageRecurringTasks` permission. Older person-based ones keep running and
+show under "Needs a shift" until edited. Editing changes future copies and
+today's unfinished copy; deleting stops the series and, if asked, takes
+today's unfinished copy off the board. Past copies are never touched.
 
 ## Phone app (installable web app)
 

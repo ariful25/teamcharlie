@@ -1,6 +1,7 @@
+import { userCan } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { retryNotificationSync } from "@/lib/services/attendance";
 import { prisma } from "@/lib/prisma";
 
@@ -8,8 +9,7 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canEditAttendance(role)) {
+  if (!(await userCan("editAttendance"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

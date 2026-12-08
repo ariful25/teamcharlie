@@ -230,6 +230,7 @@ model Team {
   checklistItems    ChecklistItem[]
   categories        Category[]
   invites           TeamInvite[]
+  permissionChanges PermissionChange[]
   squads            Squad[]
   lastGeneratedAt   DateTime?
   createdAt         DateTime           @default(now())
@@ -275,6 +276,11 @@ model TeamSettings {
   // hours (or the scheduled end + approved overtime, if later) and sent for
   // review — see docs/attendance-rules.md.
   autoCheckoutHours Int @default(10)
+
+  // Who may do what (Settings, Permissions): action -> roles, only for
+  // actions changed from the default. Read through lib/permissions/catalog.ts,
+  // which never grants beyond what an action may be given.
+  permissions Json?
 
   // ---- AI (lib/ai) — the team's own keys, encrypted at rest (lib/crypto.ts),
   // never sent back to the browser.
@@ -348,6 +354,7 @@ model User {
   squadId           String?
   squad             Squad?             @relation(fields: [squadId], references: [id])
   active            Boolean            @default(true)
+  permissionChanges PermissionChange[] @relation("PermissionChanges")
 
   // Their Discord user ID (an 18-ish digit snowflake, not a username) — set
   // in Settings so the bot can @mention the right person in task/digest
@@ -1560,4 +1567,19 @@ model ClientRequest {
   createdAt    DateTime            @default(now())
 
   @@index([clientId, status])
+}
+
+// Every box ticked or unticked in Settings, Permissions.
+model PermissionChange {
+  id          String   @id @default(cuid())
+  teamId      String
+  team        Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  action      String
+  role        Role
+  allowed     Boolean
+  changedById String?
+  changedBy   User?    @relation("PermissionChanges", fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([teamId, createdAt])
 }

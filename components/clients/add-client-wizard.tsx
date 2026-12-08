@@ -40,7 +40,9 @@ async function submitJson(url: string, method: string, payload?: Record<string, 
   return data;
 }
 
-export function AddClientWizard() {
+// Sheets and integrations have their own permissions (Settings, Permissions):
+// someone allowed to add clients but not those sees a note instead.
+export function AddClientWizard({ canCreateSheet = true, canPickIntegrations = true }: { canCreateSheet?: boolean; canPickIntegrations?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
@@ -53,7 +55,7 @@ export function AddClientWizard() {
   const [operationPlatform, setOperationPlatform] = useState("");
   const [clientCommunicationPlatform, setClientCommunicationPlatform] = useState("");
   const [selectedIntegrations, setSelectedIntegrations] = useState<Set<string>>(new Set());
-  const [createGoogleSheet, setCreateGoogleSheet] = useState(true);
+  const [createGoogleSheet, setCreateGoogleSheet] = useState(canCreateSheet);
 
   function reset() {
     setStep(0);
@@ -64,7 +66,7 @@ export function AddClientWizard() {
     setOperationPlatform("");
     setClientCommunicationPlatform("");
     setSelectedIntegrations(new Set());
-    setCreateGoogleSheet(true);
+    setCreateGoogleSheet(canCreateSheet);
   }
 
   function handleOpenChange(next: boolean) {
@@ -162,7 +164,11 @@ export function AddClientWizard() {
           </div>
         )}
 
-        {step === 2 && (
+        {step === 2 && !canPickIntegrations && (
+          <p className="text-sm text-muted-foreground">An admin turns on integrations for a client. You can carry on without them.</p>
+        )}
+
+        {step === 2 && canPickIntegrations && (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">
               Selecting a provider only enables it for this client (status starts Not Connected). It does not connect any account. You can enable more, or connect, later from the client workspace.
@@ -186,7 +192,11 @@ export function AddClientWizard() {
           </div>
         )}
 
-        {step === 3 && (
+        {step === 3 && !canCreateSheet && (
+          <p className="text-sm text-muted-foreground">An admin creates the client&apos;s Google Sheet. You can carry on without it.</p>
+        )}
+
+        {step === 3 && canCreateSheet && (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
               {PRODUCT_NAME} is the source of truth. This creates a client-specific Google Spreadsheet that mirrors the

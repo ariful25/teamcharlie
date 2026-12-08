@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { teamSettingsSchema } from "@/lib/validations";
 
@@ -10,7 +9,7 @@ import { teamSettingsSchema } from "@/lib/validations";
 export async function PATCH(req: NextRequest) {
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canManageNotificationSettings(currentUser.role)) {
+  if (!can(currentUser, "manageNotificationSettings")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

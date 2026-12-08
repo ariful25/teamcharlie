@@ -8,7 +8,7 @@ export default async function TasksPage() {
   const currentUser = await getCurrentUser();
   await runTeamMaintenance(currentUser.teamId);
 
-  const { tasks, clients, employees, categories, shiftTypes } = await getTasksPageData(await getScope(currentUser));
+  const { tasks, upcoming, upcomingSeries, clients, employees, categories, shiftTypes } = await getTasksPageData(await getScope(currentUser));
 
   return (
     <div className="space-y-8">
@@ -18,6 +18,8 @@ export default async function TasksPage() {
       </div>
       <TasksBoard
         tasks={tasks}
+        upcoming={upcoming}
+        upcomingSeries={upcomingSeries}
         clients={clients}
         employees={employees}
         categories={categories}

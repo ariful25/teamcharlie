@@ -1,7 +1,6 @@
 import { getScope } from "@/lib/scope";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUser, can } from "@/lib/session";
 import { getTeamTimezone } from "@/lib/team-timezone";
 import { startOfDayUTC } from "@/lib/time";
 import { getPayroll } from "@/lib/payroll/service";
@@ -12,7 +11,7 @@ export default async function PayrollPage(
 ) {
   const searchParams = await props.searchParams;
   const currentUser = await getCurrentUser();
-  if (!permissions.canManagePayroll(currentUser.role)) redirect("/dashboard");
+  if (!can(currentUser, "managePayroll")) redirect("/dashboard");
 
   const today = startOfDayUTC(new Date(), await getTeamTimezone(currentUser.teamId));
   const year = Number(searchParams.year) || today.getUTCFullYear();

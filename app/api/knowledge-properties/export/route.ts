@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { propertyKnowledgeItemsToCsv } from "@/lib/services/property-knowledge-export";
 import { notifyKnowledgeExport } from "@/lib/notifications";
@@ -14,8 +15,7 @@ export async function GET(req: NextRequest) {
   // exporting it is a bulk sensitive-data action and must be gated the same
   // way create/edit/extract already are, not left reachable by any team
   // member just because the download link exists.
-  const role = session.user.role;
-  if (!permissions.canManageKnowledgeBase(role)) {
+  if (!(await userCan("manageKnowledgeBase"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

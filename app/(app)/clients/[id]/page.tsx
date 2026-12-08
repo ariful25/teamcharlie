@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getClientWorkspaceData } from "@/lib/queries/clients";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
+import { isCompanyWide } from "@/lib/auth";
 import { getScope } from "@/lib/scope";
-import { permissions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge, statusTone, priorityTone } from "@/components/ui/badge";
@@ -37,13 +37,13 @@ export default async function ClientWorkspacePage(props: { params: Promise<{ id:
     ]);
   if (!client) notFound();
 
-  const canManageClients = permissions.canManageClients(currentUser.role);
+  const canManageClients = can(currentUser, "manageClients");
   // Owner logins: Admin, or the lead of this client's team (it's already in their reach to get here).
   const portal = currentUser.role === "ADMIN" || currentUser.role === "TEAM_LEAD" ? await portalAccess(client.id) : null;
-  const canManageProperties = permissions.canManageProperties(currentUser.role);
-  const canManageIntegrations = permissions.canManageIntegrations(currentUser.role);
-  const canManageClientFiles = permissions.canManageClientFiles(currentUser.role);
-  const canManageGoogleSheets = permissions.canManageGoogleSheets(currentUser.role);
+  const canManageProperties = can(currentUser, "manageProperties");
+  const canManageIntegrations = can(currentUser, "manageIntegrations");
+  const canManageClientFiles = can(currentUser, "manageClientFiles");
+  const canManageGoogleSheets = can(currentUser, "manageGoogleSheets");
   // A data-driven flag, not a client.name string check — renaming this
   // client (or any other) can never change which workspace it gets.
   const isPerfectStayWorkspace = client.workspaceTemplate === "PERFECT_STAY_LTR";
@@ -79,7 +79,7 @@ export default async function ClientWorkspacePage(props: { params: Promise<{ id:
           >
             Prepare Knowledge Base
           </Link>
-          {canManageClients && <ClientWorkspaceActions client={client} squads={squads} />}
+          {canManageClients && <ClientWorkspaceActions client={client} squads={isCompanyWide(currentUser.role) ? squads : []} />}
         </div>
       </div>
 

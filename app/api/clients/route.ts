@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { inSquad, squadForNew, walls } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { clientCreateSchema } from "@/lib/validations";
 import { createClientSpreadsheet } from "@/lib/google-sheets/spreadsheet";
@@ -32,8 +33,7 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageClients(role)) {
+  if (!(await userCan("manageClients"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -44,8 +44,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
 
-  const { integrations, createGoogleSheet, squadId: pickedSquad, ...clientData } = parsed.data;
-  const squadId = pickedSquad ?? squadForNew(scope);
+  const { integrations: pickedIntegrations, createGoogleSheet: wantsSheet, squadId: pickedSquad, ...clientData } = parsed.data;
+  // Admin and HR pick any team. Anyone else given this permission adds to
+  // their own team only: the box gives the power, the team wall stays.
+  if (!scope.companyWide && pickedSquad && pickedSquad !== squadForNew(scope)) {
+    return NextResponse.json({ error: "You can add clients to your own team only." }, { status: 403 });
+  }
+  const squadId = scope.companyWide ? pickedSquad ?? squadForNew(scope) : squadForNew(scope);
+  if (!scope.companyWide && !squadId) return NextResponse.json({ error: "You're not in a team yet. Ask an admin to put you in one." }, { status: 400 });
+  // The company's Google account and outside integrations have their own permissions.
+  const createGoogleSheet = wantsSheet && (await userCan("manageGoogleSheets"));
+  const integrations = (await userCan("manageIntegrations")) ? pickedIntegrations : [];
   if (squadId && !(await prisma.squad.findFirst({ where: { id: squadId, teamId, active: true } }))) {
     return NextResponse.json({ error: "That team doesn't exist." }, { status: 400 });
   }

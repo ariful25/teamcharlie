@@ -1,4 +1,5 @@
 import { inSquad, squadForNew, walls } from "@/lib/scope";
+import { userCan } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -54,6 +55,13 @@ export async function POST(req: NextRequest) {
   }
 
   const data = parsed.data;
+  const isRecurring = data.repeatMode !== "NONE";
+  if (isRecurring) {
+    if (!(await userCan("manageRecurringTasks"))) return NextResponse.json({ error: "You can't set up recurring tasks. Ask an admin." }, { status: 403 });
+    // A recurring task belongs to its shift: each day's copy goes to whoever
+    // works that shift (lib/services/task-generation), never one fixed person.
+    data.assignedUserId = null;
+  }
 
   // The task's team: its client's, else its assignee's, else the team the
   // creator is working in. Both must be reachable from the creator's team.
@@ -77,7 +85,6 @@ export async function POST(req: NextRequest) {
     if (!shiftType) return NextResponse.json({ error: "Invalid shiftTypeId" }, { status: 400 });
   }
 
-  const isRecurring = data.repeatMode && data.repeatMode !== "NONE";
   const teamUserId = session.user.id as string;
 
   const task = await prisma.task.create({

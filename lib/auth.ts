@@ -171,44 +171,6 @@ export type AppRole = "ADMIN" | "HR" | "TEAM_LEAD" | "EMPLOYEE";
 /** Admin and HR work across every team in the company; everyone else in one. */
 export const isCompanyWide = (role: AppRole) => role === "ADMIN" || role === "HR";
 
-// Central permission map — keep role logic here so it stays modular
-// and easy to extend for future teams/modules.
-export const permissions = {
-  canManageShiftSchedule: (role: AppRole) => role === "ADMIN" || role === "TEAM_LEAD",
-  // Same tier as shift types — operational config, not a secret.
-  canManageChecklists: (role: AppRole) => role === "ADMIN" || role === "TEAM_LEAD",
-  canManageClients: (role: AppRole) => role === "ADMIN",
-  canEditAttendance: (role: AppRole) => role === "ADMIN" || role === "HR" || role === "TEAM_LEAD",
-  canManageProperties: (role: AppRole) => role === "ADMIN" || role === "TEAM_LEAD",
-  canManageKnowledgeBase: (role: AppRole) => role === "ADMIN" || role === "TEAM_LEAD",
-  // Gates both the Discord and Slack settings panels/test-notification
-  // routes — same tier, kept as one key since they're managed together.
-  canManageNotificationSettings: (role: AppRole) => role === "ADMIN",
-  canViewAllAttendance: (role: AppRole) => role === "ADMIN" || role === "HR" || role === "TEAM_LEAD",
-  canAssignTasks: (role: AppRole) => role === "ADMIN" || role === "TEAM_LEAD",
-  canManageUsers: (role: AppRole) => role === "ADMIN" || role === "HR",
-  // Leads add people to their own team (as employees only, see
-  // lib/people/adding.ts); Admin and HR to any team, in any role.
-  canAddPeople: (role: AppRole) => role === "ADMIN" || role === "HR" || role === "TEAM_LEAD",
-  // Creating, renaming and closing teams inside the company.
-  canManageSquads: (role: AppRole) => role === "ADMIN",
-  // Integration connection status is ADMIN-only, same as canManageClients
-  // above (a Team Lead operates within existing clients but doesn't touch
-  // integration status) — kept as its own key since the task treats them
-  // as distinct capabilities even though they resolve the same today.
-  canManageIntegrations: (role: AppRole) => role === "ADMIN",
-  // Files are an operational module like the knowledge base — Team Leads
-  // can manage them day-to-day, everyone on the team can view them.
-  canManageClientFiles: (role: AppRole) => role === "ADMIN" || role === "TEAM_LEAD",
-  // Per the Google Sheets knowledge-base spec: Admins can create the sheet,
-  // trigger a sync, and view the log; everyone else is view-only (the
-  // sheet itself is also shared read-only with non-admins — see
-  // lib/google-sheets/spreadsheet.ts's shareWithTeam).
-  canManageGoogleSheets: (role: AppRole) => role === "ADMIN",
-  // Anyone can post a sticky note — it's a team bulletin board, not a
-  // moderated feed. Pinning (keeping an announcement above the regular
-  // notes) is the one privileged action, same tier as shift scheduling.
-  canPinNotices: (role: AppRole) => role === "ADMIN" || role === "HR" || role === "TEAM_LEAD",
-  // Salaries and pay: Admin and HR.
-  canManagePayroll: (role: AppRole) => role === "ADMIN" || role === "HR",
-};
+// Who may do what lives in lib/permissions/catalog.ts (per company, set in
+// Settings, Permissions). Check it with can(user, action) or userCan(action)
+// from lib/session.ts.

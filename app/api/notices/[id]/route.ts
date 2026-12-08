@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { canReach, walls } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { noticeUpdateSchema } from "@/lib/validations";
 
@@ -30,7 +31,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
 
-  if (parsed.data.pinned !== undefined && !permissions.canPinNotices(role)) {
+  if (parsed.data.pinned !== undefined && !(await userCan("pinNotices"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   // Archiving is the same tier as delete — the note's own author or an

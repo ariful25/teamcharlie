@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { IconTooltip } from "@/components/ui/tooltip";
-import { permissions, type AppRole } from "@/lib/auth";
+import type { NavAccess } from "@/components/layout/mobile-nav";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { TeamSwitcher, type TeamView } from "@/components/teams/team-switcher";
 
@@ -42,12 +42,14 @@ const navItems = [
 export function Sidebar({
   user,
   teamName,
+  nav,
   teamView,
   checkedIn,
   clients,
 }: {
   user: { name: string; role: string; avatarUrl?: string | null };
   teamName: string;
+  nav: NavAccess;
   teamView: TeamView;
   checkedIn: boolean;
   clients: { id: string; name: string }[];
@@ -87,7 +89,7 @@ export function Sidebar({
           );
         })}
 
-        {permissions.canManageKnowledgeBase(user.role as AppRole) && (
+        {nav.performance && (
           <Link
             href="/performance"
             className={cn(
@@ -102,7 +104,7 @@ export function Sidebar({
           </Link>
         )}
 
-        {permissions.canEditAttendance(user.role as AppRole) && (
+        {nav.teamAttendance && (
           <Link
             href="/attendance/admin"
             className={cn(
@@ -117,7 +119,7 @@ export function Sidebar({
           </Link>
         )}
 
-        {permissions.canManagePayroll(user.role as AppRole) && (
+        {nav.payroll && (
           <Link
             href="/payroll"
             className={cn(

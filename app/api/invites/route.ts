@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { inviteCreateSchema } from "@/lib/validations";
 import { INVITE_TTL_DAYS, newInviteToken } from "@/lib/invites";
@@ -9,7 +8,7 @@ import { placementError } from "@/lib/people/adding";
 export async function GET() {
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canManageUsers(currentUser.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can(currentUser, "manageUsers")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const invites = await prisma.teamInvite.findMany({
     where: { teamId: currentUser.teamId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -26,7 +25,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canManageUsers(currentUser.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can(currentUser, "manageUsers")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const parsed = inviteCreateSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {

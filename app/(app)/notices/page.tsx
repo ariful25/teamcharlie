@@ -1,7 +1,6 @@
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { getScope, noticesIn } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { permissions } from "@/lib/auth";
 import { NoticeBoard } from "@/components/notices/notice-board";
 
 export default async function NoticesPage() {
@@ -14,7 +13,7 @@ export default async function NoticesPage() {
   });
 
   const plainNotices = JSON.parse(JSON.stringify(notices));
-  const canPinNotices = permissions.canPinNotices(currentUser.role);
+  const canPinNotices = can(currentUser, "pinNotices");
 
   return (
     <div className="space-y-8">

@@ -1,6 +1,5 @@
 import { getScope } from "@/lib/scope";
-import { getCurrentUser } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUser, can } from "@/lib/session";
 import { getWeekRoster } from "@/lib/services/shift-schedule";
 import { ShiftScheduleBoard } from "@/components/shift-schedule/shift-schedule-board";
 
@@ -40,7 +39,7 @@ export default async function ShiftSchedulePage() {
 
       <ShiftScheduleBoard
         initialRoster={serialize(roster) as any}
-        canEdit={permissions.canManageShiftSchedule(currentUser.role)}
+        canEdit={can(currentUser, "manageShiftSchedule")}
       />
     </div>
   );

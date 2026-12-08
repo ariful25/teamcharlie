@@ -72,3 +72,20 @@ export function inviteMessage(name: string, companyName: string, link: string) {
   const first = name.split(/\s+/)[0] || name;
   return `Hi ${first}, you've been added to ${companyName} on TeamHQ. Set your password here: ${link} (the link works once and expires in 7 days).`;
 }
+
+/** Why an existing account can't be added again, and what to do instead. A
+ *  lead can't move people between teams, so the message says who can. */
+export function alreadyThere(
+  u: { teamId: string; active: boolean; squad: { id: string; name: string } | null },
+  companyId: string,
+  intoSquadId: string | null,
+  companyWide: boolean
+): string {
+  // Another company's account: say no more than that it exists.
+  if (u.teamId !== companyId) return "Already has an account";
+  const ask = companyWide ? "Move them under Settings, Members." : "Ask an admin or HR to move them.";
+  if (!u.active) return `Has an account that was switched off. ${companyWide ? "Turn it back on under Settings, Members." : "Ask an admin or HR to turn it back on."}`;
+  if (u.squad && u.squad.id === intoSquadId) return `Already in Team ${u.squad.name}.`;
+  if (u.squad) return `Already in Team ${u.squad.name}. ${ask}`;
+  return `Already in the company without a team. ${ask}`;
+}

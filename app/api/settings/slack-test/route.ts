@@ -1,15 +1,15 @@
+import { userCan } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
 import { getTeamChannels } from "@/lib/notifications";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { sendTestNotification } from "@/lib/slack-bot";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageNotificationSettings(role)) {
+  if (!(await userCan("manageNotificationSettings"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { createsManagerLoop, daysUntilBirthday, editableFields, profileAccess, tenure } from "../lib/people/access";
-import { changeError, inviteMessage, parsePeopleList, placementError, rolesActorCanGive } from "../lib/people/adding";
+import { alreadyThere, changeError, inviteMessage, parsePeopleList, placementError, rolesActorCanGive } from "../lib/people/adding";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -128,6 +128,17 @@ test("the WhatsApp invite text uses the first name and has no dashes", () => {
   assert.match(m, /^Hi Rafi, /);
   assert.match(m, /https:\/\/x\/invite\/abc/);
   assert.doesNotMatch(m, /[–—]/);
+});
+
+test("adding someone who already has an account says why and who can fix it", () => {
+  const charlie = { id: "c", name: "Charlie" };
+  const bravo = { id: "b", name: "Bravo" };
+  assert.equal(alreadyThere({ teamId: "other", active: true, squad: bravo }, "co", "c", false), "Already has an account", "another company: nothing more");
+  assert.equal(alreadyThere({ teamId: "co", active: true, squad: charlie }, "co", "c", false), "Already in Team Charlie.");
+  assert.equal(alreadyThere({ teamId: "co", active: true, squad: bravo }, "co", "c", false), "Already in Team Bravo. Ask an admin or HR to move them.");
+  assert.equal(alreadyThere({ teamId: "co", active: true, squad: bravo }, "co", "c", true), "Already in Team Bravo. Move them under Settings, Members.");
+  assert.match(alreadyThere({ teamId: "co", active: false, squad: charlie }, "co", "c", false), /switched off\. Ask an admin or HR/);
+  assert.doesNotMatch(alreadyThere({ teamId: "co", active: true, squad: null }, "co", "c", false), /[–—]/);
 });
 
 console.log(`\n${passed} passed`);

@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { syncClientKnowledgeBase } from "@/lib/google-sheets/sync";
 
@@ -10,8 +11,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageGoogleSheets(role)) {
+  if (!(await userCan("manageGoogleSheets"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -27,7 +27,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { permissions, type AppRole } from "@/lib/auth";
+/** Which manager pages this person sees, from their company's permissions. */
+export type NavAccess = { performance: boolean; teamAttendance: boolean; payroll: boolean };
 import { useInstallState } from "@/components/pwa/install";
 
 // The four things the team does from a phone get a tab each; everything
@@ -40,16 +41,16 @@ const tabs = [
   { href: "/notices", label: "Notices", icon: StickyNote },
 ];
 
-function moreItems(role: AppRole) {
+function moreItems(nav: NavAccess) {
   return [
     { href: "/shift-schedule", label: "Shift schedule", icon: CalendarClock },
     { href: "/people", label: "People", icon: Users },
     { href: "/knowledge-base", label: "Knowledge base", icon: FileSpreadsheet },
     { href: "/listing-health", label: "Listing health", icon: HeartPulse },
     { href: "/reviews", label: "Reviews", icon: Star },
-    ...(permissions.canManageKnowledgeBase(role) ? [{ href: "/performance", label: "Performance", icon: TrendingUp }] : []),
-    ...(permissions.canEditAttendance(role) ? [{ href: "/attendance/admin", label: "Team attendance", icon: ShieldCheck }] : []),
-    ...(permissions.canManagePayroll(role) ? [{ href: "/payroll", label: "Payroll", icon: Wallet }] : []),
+    ...(nav.performance ? [{ href: "/performance", label: "Performance", icon: TrendingUp }] : []),
+    ...(nav.teamAttendance ? [{ href: "/attendance/admin", label: "Team attendance", icon: ShieldCheck }] : []),
+    ...(nav.payroll ? [{ href: "/payroll", label: "Payroll", icon: Wallet }] : []),
     { href: "/clients", label: "Clients", icon: Building2 },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
@@ -58,10 +59,10 @@ function moreItems(role: AppRole) {
 const isActive = (pathname: string | null, href: string, exact?: boolean) =>
   !!pathname && (exact ? pathname === href || (pathname.startsWith(`${href}/`) && !pathname.startsWith("/attendance/admin")) : pathname.startsWith(href));
 
-export function MobileNav({ role }: { role: AppRole }) {
+export function MobileNav({ nav }: { nav: NavAccess }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const more = moreItems(role);
+  const more = moreItems(nav);
   const moreActive = more.some((i) => isActive(pathname, i.href));
 
   useEffect(() => setOpen(false), [pathname]);

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Search, LayoutGrid, List as ListIcon, History, CheckCircle2, ChevronDown, Clock3, SlidersHorizontal } from "lucide-react";
+import { Search, LayoutGrid, List as ListIcon, History, CheckCircle2, ChevronDown, Clock3, SlidersHorizontal, CalendarClock, Repeat } from "lucide-react";
+import { formatInTimeZone } from "date-fns-tz";
 import { boardPhase } from "@/lib/tasks/visibility";
 import type { BoardTask, TasksPageData } from "@/lib/queries/tasks";
 import { useTeamTimezone } from "@/components/providers/team-timezone";
@@ -15,8 +16,13 @@ import { TaskCard } from "./task-card";
 import { TasksKanban } from "./tasks-kanban";
 import { QuickAddTaskModal } from "./quick-add-task-modal";
 
+const dayLabel = (d: Date | string) => formatInTimeZone(new Date(d), "UTC", "EEE d MMM");
+const REPEAT_LABEL: Record<string, string> = { DAILY: "Daily", WEEKLY: "Weekly", CUSTOM: "Weekly", MONTHLY: "Monthly", YEARLY: "Yearly" };
+
 export function TasksBoard({
   tasks,
+  upcoming,
+  upcomingSeries,
   clients,
   employees,
   categories,
@@ -24,6 +30,8 @@ export function TasksBoard({
   currentUserId,
 }: {
   tasks: BoardTask[];
+  upcoming: TasksPageData["upcoming"];
+  upcomingSeries: TasksPageData["upcomingSeries"];
   clients: TasksPageData["clients"];
   employees: TasksPageData["employees"];
   categories: TasksPageData["categories"];
@@ -40,6 +48,7 @@ export function TasksBoard({
   const [myTasksOnly, setMyTasksOnly] = useState(false);
   const [showDone, setShowDone] = useState(searchParams.get("status") === "COMPLETED");
   const [laterOpen, setLaterOpen] = useState(false);
+  const [comingOpen, setComingOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilters = [status, clientId, assignedUserId, category].filter(Boolean).length;
 
@@ -195,6 +204,11 @@ export function TasksBoard({
               {showDone ? "Hide completed" : `${doneToday.length} done today`}
             </Button>
           )}
+          <Link href="/tasks/recurring">
+            <Button variant="outline" className="h-10">
+              <Repeat className="h-4 w-4" /> Recurring
+            </Button>
+          </Link>
           <Link href="/tasks/history">
             <Button variant="outline" className="h-10">
               <History className="h-4 w-4" /> History
@@ -235,6 +249,68 @@ export function TasksBoard({
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+      )}
+
+      {upcoming.length + upcomingSeries.length > 0 && (
+        <div className="glass rounded-2xl text-sm shadow-card">
+          <button
+            type="button"
+            onClick={() => setComingOpen((v) => !v)}
+            aria-expanded={comingOpen}
+            className="flex w-full items-center gap-3 px-5 py-3 text-left"
+          >
+            <CalendarClock className="h-4 w-4 shrink-0 text-primary" />
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-medium">Coming up</span>
+            <span className="text-xs text-muted-foreground">
+              {[
+                upcoming.length && `${upcoming.length} task${upcoming.length === 1 ? "" : "s"} on a later day`,
+                upcomingSeries.length && `${upcomingSeries.length} recurring task${upcomingSeries.length === 1 ? "" : "s"} not due today`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            </span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", comingOpen && "rotate-180")} />
+          </button>
+          {comingOpen && (
+            <div className="space-y-3 border-t border-border/60 p-5">
+              {upcoming.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {upcoming.map((t) => (
+                    <div key={t.id} className="space-y-2">
+                      <p className="text-xs font-medium text-muted-foreground">{dayLabel(t.date)}</p>
+                      <TaskCard
+                        task={t}
+                        clients={clients.map((c) => ({ id: c.id, name: c.name }))}
+                        employees={employees.map((e) => ({ id: e.id, name: e.name }))}
+                        categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {upcomingSeries.length > 0 && (
+                <ul className="divide-y divide-border/60 rounded-xl border border-border/60">
+                  {upcomingSeries.map((t) => (
+                    <li key={t.id}>
+                      <Link href="/tasks/recurring" className="flex items-center justify-between gap-3 px-5 py-2.5 hover:bg-muted/30">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Repeat className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <span className="truncate">{t.title}</span>
+                        {t.client && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{t.client}</span>}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {REPEAT_LABEL[t.repeatMode] ?? "Repeats"}, next {dayLabel(t.next!)}
+                      </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
       )}

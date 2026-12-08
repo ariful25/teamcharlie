@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls, type ClientWall } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { clientIntegrationCreateSchema, clientIntegrationUpdateSchema } from "@/lib/validations";
 import { getClientIntegrationOverview } from "@/lib/services/integrations";
@@ -31,8 +32,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageIntegrations(role)) {
+  if (!(await userCan("manageIntegrations"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

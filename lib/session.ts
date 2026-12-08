@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import type { AppRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { parseGrants, resolveAll, type Action } from "@/lib/permissions/catalog";
 
 export type CurrentUser = {
   id: string;
@@ -14,6 +15,8 @@ export type CurrentUser = {
   teamSlug: string;
   /** Their team inside the company. Null for Admin and HR (company-wide). */
   squadId: string | null;
+  /** What this person may do in their company (Settings, Permissions). Use can(). */
+  can: Record<Action, boolean>;
 };
 
 /** The signed-in user, or null when there's no complete session. A session
@@ -30,7 +33,15 @@ const readUser = cache(async (): Promise<CurrentUser | null> => {
   if (!token?.id || !token.teamId || !token.role) return null;
   const user = await prisma.user.findUnique({
     where: { id: token.id },
-    select: { name: true, email: true, role: true, teamId: true, squadId: true, active: true },
+    select: {
+      name: true,
+      email: true,
+      role: true,
+      teamId: true,
+      squadId: true,
+      active: true,
+      team: { select: { settings: { select: { permissions: true } } } },
+    },
   });
   if (!user?.active || user.teamId !== token.teamId) return null;
   return {
@@ -41,6 +52,7 @@ const readUser = cache(async (): Promise<CurrentUser | null> => {
     teamId: user.teamId,
     teamSlug: token.teamSlug ?? "",
     squadId: user.squadId,
+    can: resolveAll(user.role, parseGrants(user.team.settings?.permissions)),
   };
 });
 
@@ -58,4 +70,15 @@ export async function getCurrentUser(): Promise<CurrentUser> {
  *  routes that answer 401 rather than redirect. */
 export async function getCurrentUserOrNull(): Promise<CurrentUser | null> {
   return readUser();
+}
+
+/** Whether the signed-in person may do this, by their company's permission settings. */
+export function can(user: Pick<CurrentUser, "can">, action: Action): boolean {
+  return user.can[action] === true;
+}
+
+/** For API routes: may the signed-in person do this? False when signed out. */
+export async function userCan(action: Action): Promise<boolean> {
+  const user = await readUser();
+  return !!user && user.can[action] === true;
 }

@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { getScope, inSquad } from "@/lib/scope";
-import { permissions } from "@/lib/auth";
 import { getPerformance } from "@/lib/performance/queries";
 import { PERIODS, type PeriodKey } from "@/lib/performance/calc";
 import { PerformanceDashboard } from "@/components/performance/performance-dashboard";
@@ -11,7 +10,7 @@ export default async function PerformancePage(props: { searchParams: Promise<{ c
   const searchParams = await props.searchParams;
   const user = await getCurrentUser();
   // Revenue: the people who manage listings, not every employee.
-  if (!permissions.canManageKnowledgeBase(user.role)) notFound();
+  if (!can(user, "manageKnowledgeBase")) notFound();
   const scope = await getScope(user);
   const clients = await prisma.client.findMany({ where: { ...inSquad(scope), active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const period = (PERIODS.find((p) => p.key === searchParams.period)?.key ?? "last30") as PeriodKey;

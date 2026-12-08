@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { squadNameSchema } from "@/lib/validations";
 
@@ -13,7 +12,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const params = await props.params;
   const user = await getCurrentUserOrNull();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canManageSquads(user.role)) return NextResponse.json({ error: "Only an admin changes teams." }, { status: 403 });
+  if (!can(user, "manageSquads")) return NextResponse.json({ error: "Only an admin changes teams." }, { status: 403 });
   const parsed = schema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
 

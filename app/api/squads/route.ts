@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { squadNameSchema } from "@/lib/validations";
 
@@ -9,7 +8,7 @@ import { squadNameSchema } from "@/lib/validations";
 export async function POST(req: NextRequest) {
   const user = await getCurrentUserOrNull();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canManageSquads(user.role)) return NextResponse.json({ error: "Only an admin creates teams." }, { status: 403 });
+  if (!can(user, "manageSquads")) return NextResponse.json({ error: "Only an admin creates teams." }, { status: 403 });
   const parsed = z.object({ name: squadNameSchema }).safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid name" }, { status: 400 });
   const name = parsed.data.name;

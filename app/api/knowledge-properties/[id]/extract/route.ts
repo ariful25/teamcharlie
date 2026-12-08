@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls } from "@/lib/scope";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { extractAirbnbListing } from "@/lib/services/airbnb-extractor";
 import { computeCompletionPct, mergeAirbnbExtraction } from "@/lib/services/property-knowledge";
@@ -18,8 +19,7 @@ export async function POST(_req: Request, props: { params: Promise<{ id: string 
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageKnowledgeBase(role)) {
+  if (!(await userCan("manageKnowledgeBase"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

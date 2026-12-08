@@ -146,7 +146,7 @@ export function AddPeopleDialog({ actor, squads, shiftTypes, companyName, defaul
                         </IconTooltip>
                       </div>
                     ) : (
-                      <span className="shrink-0 text-xs text-danger">{r.error}</span>
+                      <span className="max-w-[60%] text-right text-xs text-danger">{r.error}</span>
                     )}
                   </div>
                   {r.tempPassword && <code className="mt-2 block font-semibold tracking-wide text-primary">{r.tempPassword}</code>}

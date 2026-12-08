@@ -36,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     prisma.client.findMany({ where: { ...inSquad(scope), active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.squad.findMany({ where: { teamId: user.teamId, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
+  const nav = { performance: currentUser.can.manageKnowledgeBase, teamAttendance: currentUser.can.editAttendance, payroll: currentUser.can.managePayroll };
   const teamView: TeamView = { canSwitch: isCompanyWide(currentUser.role), current: scope.squadId, squads };
 
   return (
@@ -49,6 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             avatarUrl: user.avatarUrl,
           }}
           teamName={user.team.name}
+          nav={nav}
           teamView={teamView}
           checkedIn={checkedIn}
           clients={clients}
@@ -61,7 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <MobileTopbar userName={user.name} teamName={user.team.name} teamView={teamView} />
           <main className="mx-auto max-w-[1600px] px-4 py-6 md:px-8 md:py-8">{children}</main>
         </div>
-        <MobileNav role={user.role} />
+        <MobileNav nav={nav} />
       </div>
     </TooltipProvider>
     </TeamTimezoneProvider>

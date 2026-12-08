@@ -357,6 +357,76 @@ async function main() {
       assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: victim.users.ADMIN.id } })).role, "ADMIN");
     });
 
+    await test("permissions: only an admin changes them, and a box never crosses the team wall", async () => {
+      // Nobody else may change who may do what, and no box opens payroll to a lead.
+      assert.equal((await hr.req("PUT", "/api/settings/permissions", { grid: { manageClients: ["HR"] } })).status, 403);
+      assert.equal((await charlieLead.req("PUT", "/api/settings/permissions", { grid: { manageClients: ["TEAM_LEAD"] } })).status, 403);
+      // Another company's admin changes their own company only.
+      assert.equal((await mallory.req("PUT", "/api/settings/permissions", { grid: { manageClients: ["TEAM_LEAD"] } })).status, 200);
+      assert.equal((await prisma.teamSettings.findUnique({ where: { teamId: victim.team.id } }))?.permissions ?? null, null, "another company's save reached ours");
+      assert.equal((await admin.req("PUT", "/api/settings/permissions", { grid: { managePayroll: ["TEAM_LEAD"] } })).status, 400);
+
+      // By default a lead can't add clients.
+      assert.equal((await charlieLead.req("POST", "/api/clients", { name: `Lead client ${run}`, status: "STABLE" })).status, 403);
+
+      // The admin ticks "Team lead: Add and edit clients".
+      const saved = await admin.req("PUT", "/api/settings/permissions", { grid: { manageClients: ["TEAM_LEAD"] } });
+      assert.equal(saved.status, 200, saved.text);
+      assert.equal(await prisma.permissionChange.count({ where: { teamId: victim.team.id, action: "manageClients", role: "TEAM_LEAD", allowed: true } }), 1, "the change is logged");
+      assert.equal(await prisma.permissionChange.count({ where: { teamId: victim.team.id, changedById: attacker.users.ADMIN.id } }), 0, "nothing logged against us by them");
+
+      // Now the lead adds a client, and it lands in their own team, never another.
+      const ok = await charlieLead.req("POST", "/api/clients", { name: `Lead client ${run}`, status: "STABLE", createGoogleSheet: true, integrations: ["GUESTY"] });
+      assert.equal(ok.status, 200, ok.text);
+      const created = await prisma.client.findFirstOrThrow({ where: { name: `Lead client ${run}`, status: "STABLE" }, include: { integrations: true } });
+      assert.equal(created.squadId, sq.charlie.id);
+      assert.equal(created.integrations.length, 0, "integrations stay with admins");
+      assert.equal((await charlieLead.req("POST", "/api/clients", { name: `Into alfa ${run}`, status: "STABLE", squadId: sq.alfa.id })).status, 403);
+      assert.equal((await charlieLead.req("PATCH", `/api/clients/${created.id}`, { squadId: sq.alfa.id })).status, 403, "a lead can't move a client out");
+      assert.ok((await charlieLead.req("PATCH", `/api/clients/${sq.client.id}`, { name: "pwned" })).status >= 400, "or edit another team's");
+      assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: sq.client.id } })).name, `Alfa client ${run}`);
+      // The other company's lead got nothing.
+      assert.equal(await prisma.client.count({ where: { name: `Into alfa ${run}` } }), 0);
+
+      // Unticking takes effect on the lead's very next request.
+      assert.equal((await admin.req("PUT", "/api/settings/permissions", { grid: { manageClients: [] } })).status, 200);
+      assert.equal((await charlieLead.req("POST", "/api/clients", { name: `Again ${run}`, status: "STABLE" })).status, 403);
+    });
+
+    await test("recurring tasks belong to a shift, and only your own team's can be changed", async () => {
+      const alfaSeries = await prisma.task.create({
+        data: { teamId: victim.team.id, squadId: sq.alfa.id, title: `Alfa series ${run}`, date: new Date(), isRecurringTemplate: true, repeatMode: "DAILY", shiftTypeId: victim.shift.id },
+      });
+      const edit = { title: "pwned", shiftTypeId: victim.shift.id, priority: "NORMAL", startDate: "2026-12-08", repeatMode: "DAILY", repeatDays: [] };
+      for (const c of [charlieLead, mallory]) {
+        assert.equal((await c.req("PATCH", `/api/tasks/series/${alfaSeries.id}`, edit)).status, 404);
+        assert.equal((await c.req("DELETE", `/api/tasks/series/${alfaSeries.id}`)).status, 404);
+      }
+      assert.equal((await prisma.task.findUniqueOrThrow({ where: { id: alfaSeries.id } })).title, `Alfa series ${run}`);
+
+      const create = { title: `Charlie series ${run}`, date: "2026-12-08", priority: "NORMAL", status: "UPCOMING", repeatMode: "DAILY" };
+      assert.equal((await charlieLead.req("POST", "/api/tasks", { ...create, assignedUserId: victim.users.EMPLOYEE.id })).status, 400, "no shift: refused");
+      const made = await charlieLead.req("POST", "/api/tasks", { ...create, shiftTypeId: victim.shift.id, assignedUserId: victim.users.EMPLOYEE.id });
+      assert.equal(made.status, 200, made.text);
+      const series = await prisma.task.findFirstOrThrow({ where: { title: `Charlie series ${run}`, isRecurringTemplate: true } });
+      assert.equal(series.assignedUserId, null, "never tied to one person");
+      assert.equal(series.squadId, sq.charlie.id);
+
+      const changed = await charlieLead.req("PATCH", `/api/tasks/series/${series.id}`, { ...edit, title: `Charlie series ${run}`, repeatMode: "WEEKLY", repeatDays: [3, 1] });
+      assert.equal(changed.status, 200, changed.text);
+      assert.deepEqual((await prisma.task.findUniqueOrThrow({ where: { id: series.id } })).repeatDays, [1, 3]);
+
+      // The admin takes the box away from team leads: blocked on the next request.
+      assert.equal((await admin.req("PUT", "/api/settings/permissions", { grid: { manageRecurringTasks: ["HR", "EMPLOYEE"] } })).status, 200);
+      assert.equal((await charlieLead.req("PATCH", `/api/tasks/series/${series.id}`, edit)).status, 403);
+      assert.equal((await charlieLead.req("DELETE", `/api/tasks/series/${series.id}`)).status, 403);
+      assert.equal((await charlieLead.req("POST", "/api/tasks", { ...create, title: "again", shiftTypeId: victim.shift.id })).status, 403);
+      assert.equal((await admin.req("PUT", "/api/settings/permissions", { grid: { manageRecurringTasks: ["HR", "TEAM_LEAD", "EMPLOYEE"] } })).status, 200);
+
+      assert.equal((await charlieLead.req("DELETE", `/api/tasks/series/${series.id}`)).status, 200);
+      assert.ok((await prisma.task.findUniqueOrThrow({ where: { id: series.id } })).deletedAt, "deleting stops the series");
+    });
+
     await test("broken input is a 400, never a 500", async () => {
       for (const path of ["/api/tasks", "/api/clients", "/api/notices", "/api/leave", "/api/reviews/stays"]) {
         for (const raw of ["{not json", "[1,2,3]", "{}"]) {

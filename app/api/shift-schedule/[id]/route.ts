@@ -1,7 +1,6 @@
 import { getScope, reachable } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { shiftAssignmentUpdateSchema } from "@/lib/validations";
 import { teamOwnsShiftType } from "@/lib/tenancy";
@@ -12,7 +11,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const scope = await getScope(currentUser);
 
-  if (!permissions.canManageShiftSchedule(currentUser.role)) {
+  if (!can(currentUser, "manageShiftSchedule")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

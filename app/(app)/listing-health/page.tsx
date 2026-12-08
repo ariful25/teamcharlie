@@ -1,8 +1,7 @@
 import { getScope, inSquad } from "@/lib/scope";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUser, can } from "@/lib/session";
 import { defaultClientId, getPortfolio } from "@/lib/listing-health/queries";
 import { ListingHealthPortfolio } from "@/components/listing-health/portfolio";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,7 +26,7 @@ export default async function ListingHealthPage(props: { searchParams: Promise<{
       </Card>
     );
   }
-  const canManage = permissions.canManageKnowledgeBase(currentUser.role);
+  const canManage = can(currentUser, "manageKnowledgeBase");
   const [data, aiReady, inbox, teamListings] = await Promise.all([
     getPortfolio(scope, clientId),
     isAiReady(currentUser.teamId),

@@ -2,8 +2,7 @@ import { byPeopleIn, getScope, inSquad } from "@/lib/scope";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { permissions } from "@/lib/auth";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getTeamTimezone } from "@/lib/team-timezone";
 import { dayKey, startOfDayUTC } from "@/lib/time";
@@ -15,7 +14,7 @@ export default async function TeamAttendancePage(props: { searchParams: Promise<
   const searchParams = await props.searchParams;
   const currentUser = await getCurrentUser();
   const scope = await getScope(currentUser);
-  if (!permissions.canEditAttendance(currentUser.role)) redirect("/attendance");
+  if (!can(currentUser, "editAttendance")) redirect("/attendance");
 
   const tz = await getTeamTimezone(currentUser.teamId);
   const today = startOfDayUTC(new Date(), tz);

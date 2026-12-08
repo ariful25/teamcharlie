@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/shared/form-field";
 import { TimePicker } from "@/components/ui/time-picker";
 import { clientDateKey } from "@/lib/time";
+import { seriesProblem } from "@/lib/tasks/recurrence";
 import { useTeamTimezone } from "@/components/providers/team-timezone";
 import { DatePicker } from "@/components/ui/date-picker";
 
@@ -34,7 +35,6 @@ const REPEAT_OPTIONS = [
   { value: "NONE", label: "Does not repeat" },
   { value: "DAILY", label: "Daily" },
   { value: "WEEKLY", label: "Weekly" },
-  { value: "CUSTOM", label: "Custom" },
   { value: "MONTHLY", label: "Monthly" },
   { value: "YEARLY", label: "Yearly" },
 ];
@@ -113,13 +113,19 @@ export function QuickAddTaskModal({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // A recurring task belongs to a shift, never one person (lib/tasks/recurrence).
+    const problem = seriesProblem({ repeatMode, repeatDays, shiftTypeId });
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
     setSubmitting(true);
     const payload = {
       title,
       clientId: clientId || null,
       propertyName: propertyName || null,
       categoryId: categoryId || null,
-      assignedUserId: assignedUserId || null,
+      assignedUserId: repeatMode === "NONE" ? assignedUserId || null : null,
       shiftTypeId: shiftTypeId || null,
       date,
       startTime: startTime || null,
@@ -141,7 +147,11 @@ export function QuickAddTaskModal({
 
     setSubmitting(false);
     if (res.ok) {
-      toast.success(repeatMode !== "NONE" ? "Recurring task created" : "Task created");
+      // A task for a later day isn't on today's board: say where it went.
+      const later = date > clientDateKey(new Date(), tz);
+      const when = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      if (repeatMode !== "NONE") toast.success(later ? `Recurring task created. It starts ${when}, see Coming up on Tasks.` : "Recurring task created");
+      else toast.success(later ? `Task saved for ${when}. It's under Coming up on Tasks until then.` : "Task created");
       setOpen(false);
       resetForm();
       router.refresh();
@@ -197,10 +207,12 @@ export function QuickAddTaskModal({
             />
           </Field>
 
-          {shiftTypeId ? (
+          {repeatMode !== "NONE" ? (
             <Field label="Assigned Employee">
               <p className="flex h-10 items-center rounded-xl border border-dashed border-border bg-muted/20 px-3 text-xs text-muted-foreground">
-                Assigned automatically to whoever&apos;s on the {shiftTypes.find((s) => s.id === shiftTypeId)?.name} shift
+                {shiftTypeId
+                  ? `Whoever works the ${shiftTypes.find((s) => s.id === shiftTypeId)?.name} shift that day`
+                  : "Recurring tasks go to whoever works the shift"}
               </p>
             </Field>
           ) : (
@@ -215,16 +227,8 @@ export function QuickAddTaskModal({
           )}
 
           {repeatMode !== "NONE" && (
-            <Field label="Shift (optional)">
-              <Select
-                value={shiftTypeId}
-                onValueChange={setShiftTypeId}
-                placeholder="No shift, use Assigned Employee"
-                options={[
-                  { value: "", label: "No shift, use Assigned Employee" },
-                  ...shiftTypes.map((s) => ({ value: s.id, label: s.name })),
-                ]}
-              />
+            <Field label="Shift">
+              <Select value={shiftTypeId} onValueChange={setShiftTypeId} placeholder="Pick a shift" options={shiftTypes.map((s) => ({ value: s.id, label: s.name }))} />
             </Field>
           )}
 

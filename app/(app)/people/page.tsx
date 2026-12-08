@@ -1,6 +1,5 @@
 import { getScope } from "@/lib/scope";
-import { getCurrentUser } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUser, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getDirectory } from "@/lib/people/queries";
 import { PeopleDirectory } from "@/components/people/directory";
@@ -9,7 +8,7 @@ import { AddPeopleDialog } from "@/components/people/add-people-dialog";
 export default async function PeoplePage() {
   const user = await getCurrentUser();
   const scope = await getScope(user);
-  const canAdd = permissions.canAddPeople(user.role);
+  const canAdd = can(user, "addPeople");
   const [{ people, departments }, extras] = await Promise.all([
     getDirectory(scope),
     canAdd

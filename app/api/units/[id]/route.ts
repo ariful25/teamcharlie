@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls, type ClientWall } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { unitSchema } from "@/lib/validations";
 
@@ -14,8 +15,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageProperties(role)) {
+  if (!(await userCan("manageProperties"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -48,8 +48,7 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: s
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageProperties(role)) {
+  if (!(await userCan("manageProperties"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

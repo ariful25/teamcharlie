@@ -1,7 +1,6 @@
 import { getScope, inSquad } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUser, can } from "@/lib/session";
 import { KnowledgeBaseManager } from "@/components/knowledge-base/knowledge-base-manager";
 
 export default async function KnowledgeBasePage(
@@ -12,7 +11,7 @@ export default async function KnowledgeBasePage(
   const searchParams = await props.searchParams;
   const currentUser = await getCurrentUser();
   const scope = await getScope(currentUser);
-  const canManage = permissions.canManageKnowledgeBase(currentUser.role);
+  const canManage = can(currentUser, "manageKnowledgeBase");
 
   const [clients, items] = await Promise.all([
     prisma.client.findMany({

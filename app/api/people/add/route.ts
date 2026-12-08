@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { addPeopleSchema } from "@/lib/validations";
 import { AddPeopleError, addPeople } from "@/lib/people/add-service";
 
@@ -9,7 +8,7 @@ import { AddPeopleError, addPeople } from "@/lib/people/add-service";
 export async function POST(req: NextRequest) {
   const user = await getCurrentUserOrNull();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canAddPeople(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can(user, "addPeople")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const parsed = addPeopleSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   try {

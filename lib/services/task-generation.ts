@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { startOfDayUTC, dayOfWeekInTz, combineDateAndTime } from "@/lib/time";
+import { startOfDayUTC } from "@/lib/time";
+import { isDueOn } from "@/lib/tasks/recurrence";
 import { dueAt, releaseAt } from "@/lib/tasks/visibility";
 import { getTeamTimezone } from "@/lib/team-timezone";
 import { notifyTasksOverdue } from "@/lib/notifications";
@@ -23,34 +24,14 @@ import { notifyTasksOverdue } from "@/lib/notifications";
 export async function generateRecurringTaskInstances(teamId: string, referenceDate: Date = new Date()) {
   const tz = await getTeamTimezone(teamId);
   const today = startOfDayUTC(referenceDate, tz);
-  const dow = dayOfWeekInTz(referenceDate, tz);
 
   const templates = await prisma.task.findMany({
     where: { teamId, isRecurringTemplate: true, deletedAt: null },
   });
 
-  const dueTemplates = templates.filter((t) => {
-    // A template's `date` is the series' start date — a series scheduled to
-    // begin next week must not produce instances before then. (Previously
-    // this was ignored, so a Daily task "starting Monday" appeared today.)
-    if (t.date.getTime() > today.getTime()) return false;
-    if (t.repeatMode === "DAILY") return true;
-    if (t.repeatMode === "WEEKLY" || t.repeatMode === "CUSTOM") {
-      return t.repeatDays.includes(dow);
-    }
-    if (t.repeatMode === "MONTHLY") {
-      // Clamp to the real length of today's month so a template set for the
-      // 31st still fires on the last day of a shorter month (e.g. Feb 28/29)
-      // instead of silently never firing that month.
-      const daysInMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
-      const target = Math.min(t.repeatDayOfMonth ?? t.date.getUTCDate(), daysInMonth);
-      return today.getUTCDate() === target;
-    }
-    if (t.repeatMode === "YEARLY") {
-      return today.getUTCMonth() === t.date.getUTCMonth() && today.getUTCDate() === t.date.getUTCDate();
-    }
-    return false; // NONE — shouldn't happen for a template, but guard anyway
-  });
+  // The schedule rule is pure in lib/tasks/recurrence (start date reached,
+  // weekday, month-length clamp), shared with the board's "Coming up" list.
+  const dueTemplates = templates.filter((t) => isDueOn(t, today));
 
   if (dueTemplates.length === 0) return { created: 0 };
 

@@ -1,8 +1,9 @@
+import { userCan } from "@/lib/session";
 import { walls, type ClientWall } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { Prisma } from "@prisma/client";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { propertyKnowledgeItemSchema } from "@/lib/validations";
 import { computeCompletionPct, normalizeAirbnbUrl } from "@/lib/services/property-knowledge";
@@ -17,8 +18,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageKnowledgeBase(role)) {
+  if (!(await userCan("manageKnowledgeBase"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -71,8 +71,7 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: s
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageKnowledgeBase(role)) {
+  if (!(await userCan("manageKnowledgeBase"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

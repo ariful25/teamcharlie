@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { shiftTypeSchema } from "@/lib/validations";
 
@@ -19,7 +18,7 @@ export async function POST(req: NextRequest) {
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!permissions.canManageShiftSchedule(currentUser.role)) {
+  if (!can(currentUser, "manageShiftSchedule")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

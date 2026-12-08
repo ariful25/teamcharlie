@@ -1,4 +1,5 @@
 import { walls } from "@/lib/scope";
+import { userCan } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -45,6 +46,9 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
     }
     const data = parsed.data;
+    if (data.applyToSeries && !(await userCan("manageRecurringTasks"))) {
+      return NextResponse.json({ error: "You can't change recurring tasks. Ask an admin." }, { status: 403 });
+    }
 
     let movedToSquad: string | null = null;
     if (data.clientId) {
@@ -197,6 +201,7 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
   // as they are. Templates are never shown on the board, so before this
   // there was no way to stop a series that wasn't attached to a client.
   if (new URL(req.url).searchParams.get("series") === "true") {
+    if (!(await userCan("manageRecurringTasks"))) return NextResponse.json({ error: "You can't change recurring tasks. Ask an admin." }, { status: 403 });
     const templateId = existing.isRecurringTemplate ? existing.id : existing.recurringTemplateId;
     if (!templateId) return NextResponse.json({ error: "This task is not part of a recurring series" }, { status: 400 });
     const stopped = await prisma.task.updateMany({

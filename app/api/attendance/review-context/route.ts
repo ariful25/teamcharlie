@@ -1,7 +1,6 @@
 import { getScope } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { getReviewContext } from "@/lib/queries/attendance";
 
 // Shift details, that day's tasks, overtime and audit trail for the review
@@ -17,7 +16,7 @@ export async function GET(req: NextRequest) {
     date: sp.get("date"),
   });
   if (!context) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (!permissions.canEditAttendance(currentUser.role) && context.shift.userId !== currentUser.id) {
+  if (!can(currentUser, "editAttendance") && context.shift.userId !== currentUser.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   return NextResponse.json(context);

@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { clientUpdateSchema } from "@/lib/validations";
 
@@ -29,8 +30,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageClients(role)) {
+  if (!(await userCan("manageClients"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -43,6 +43,11 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
 
+  // Moving a client to another team is for Admin and HR only.
+  const { scope } = await walls();
+  if (parsed.data.squadId && parsed.data.squadId !== existing.squadId && !scope?.companyWide) {
+    return NextResponse.json({ error: "Only an admin or HR moves a client to another team." }, { status: 403 });
+  }
   if (parsed.data.squadId && !(await prisma.squad.findFirst({ where: { id: parsed.data.squadId, teamId, active: true } }))) {
     return NextResponse.json({ error: "That team doesn't exist." }, { status: 400 });
   }

@@ -1,7 +1,8 @@
+import { userCan } from "@/lib/session";
 import { walls } from "@/lib/scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, permissions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { clientIntegrationUpdateSchema, INTEGRATION_PROVIDERS } from "@/lib/validations";
 
@@ -17,8 +18,7 @@ export async function PATCH(
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const role = session.user.role;
-  if (!permissions.canManageIntegrations(role)) {
+  if (!(await userCan("manageIntegrations"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/crypto";
 import { AiError, runAi } from "@/lib/ai/client";
@@ -23,7 +22,7 @@ const schema = z.object({
 async function requireAdmin() {
   const user = await getCurrentUserOrNull();
   if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (!permissions.canManageNotificationSettings(user.role)) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  if (!can(user, "manageNotificationSettings")) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   return { user };
 }
 

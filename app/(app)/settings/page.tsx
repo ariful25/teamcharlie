@@ -1,5 +1,4 @@
-import { permissions } from "@/lib/auth";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { Suspense } from "react";
 import { SettingsShell, type SettingsSection } from "@/components/settings/settings-shell";
@@ -20,18 +19,20 @@ import { getTeamAiConfig } from "@/lib/ai/client";
 import { DEFAULT_MODELS } from "@/lib/ai/providers";
 import { inboxStatus } from "@/lib/listing-health/inbox";
 import { ReviewSyncPanel } from "@/components/settings/review-sync-panel";
+import { PermissionsPanel } from "@/components/settings/permissions-panel";
+import { effective, parseGrants } from "@/lib/permissions/catalog";
 
 export default async function SettingsPage() {
   const currentUser = await getCurrentUser();
-  const canManageUsers = permissions.canManageUsers(currentUser.role);
-  const canAddPeople = permissions.canAddPeople(currentUser.role);
+  const canManageUsers = can(currentUser, "manageUsers");
+  const canAddPeople = can(currentUser, "addPeople");
   const scope = await getScope(currentUser);
-  const canManageChecklists = permissions.canManageChecklists(currentUser.role);
+  const canManageChecklists = can(currentUser, "manageChecklists");
 
-  const canManageNotifications = permissions.canManageNotificationSettings(currentUser.role);
+  const canManageNotifications = can(currentUser, "manageNotificationSettings");
 
   const [team, users, shiftTypes, checklistItems, invites, squads] = await Promise.all([
-    prisma.team.findUniqueOrThrow({ where: { id: currentUser.teamId }, include: { settings: { select: { discordWebhookUrl: true, autoCheckoutHours: true, anthropicModel: true, openaiModel: true } } } }),
+    prisma.team.findUniqueOrThrow({ where: { id: currentUser.teamId }, include: { settings: { select: { discordWebhookUrl: true, autoCheckoutHours: true, anthropicModel: true, openaiModel: true, permissions: true } } } }),
     // Members of the team being looked at (Admin and HR: the switcher's pick, or everyone).
     prisma.user.findMany({ where: inSquad(scope), orderBy: { name: "asc" } }),
     prisma.shiftType.findMany({ where: { teamId: currentUser.teamId, active: true }, orderBy: { startTime: "asc" } }),
@@ -116,6 +117,19 @@ export default async function SettingsPage() {
   const integrationStatus = (a: boolean, b: boolean): SettingsSection["status"] =>
     a && b ? { text: "Connected", tone: "ok" } : a || b ? { text: "Partial", tone: "warn" } : { text: "Not set up", tone: "off" };
 
+  // Settings, Permissions: admins only, never a box anyone can be given.
+  const grants = parseGrants(team.settings?.permissions);
+  const grantsChanged = Object.keys(grants).length > 0;
+  const permissionLog =
+    currentUser.role === "ADMIN"
+      ? await prisma.permissionChange.findMany({
+          where: { teamId: currentUser.teamId },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { id: true, action: true, role: true, allowed: true, createdAt: true, changedBy: { select: { name: true } } },
+        })
+      : null;
+
   const sections: SettingsSection[] = [
     {
       id: "team",
@@ -168,7 +182,7 @@ export default async function SettingsPage() {
             label: "Teams",
             description: "The teams inside your company. Each has its own people, clients, roster, tasks and notices. Admin and HR see them all.",
             status: { text: String(activeSquads.length), tone: "info" as const },
-            content: <TeamsPanel teams={teamRows} canManage={permissions.canManageSquads(currentUser.role)} />,
+            content: <TeamsPanel teams={teamRows} canManage={can(currentUser, "manageSquads")} />,
           },
         ]
       : []),
@@ -214,6 +228,24 @@ export default async function SettingsPage() {
             description: "Invite links that haven't been used yet. Add people from Members; revoke a link here if it went to the wrong person.",
             status: invites.length ? { text: `${invites.length} pending`, tone: "warn" as const } : undefined,
             content: <InvitesPanel invites={invites.map((i) => ({ id: i.id, email: i.email, name: i.name, role: i.role, team: i.squad?.name ?? null, expiresAt: i.expiresAt.toISOString() }))} />,
+          },
+        ]
+      : []),
+    ...(permissionLog
+      ? [
+          {
+            id: "permissions",
+            group: "People" as const,
+            label: "Permissions",
+            description: "Who may do what. Admins can always do everything; tick boxes to give HR, team leads or employees more, or less.",
+            status: grantsChanged ? { text: "Customised", tone: "info" as const } : { text: "Defaults", tone: "off" as const },
+            content: (
+              <PermissionsPanel
+                saved={effective(grants)}
+                defaults={effective({})}
+                log={permissionLog.map((e) => ({ id: e.id, action: e.action, role: e.role, allowed: e.allowed, by: e.changedBy?.name ?? null, at: e.createdAt.toISOString() }))}
+              />
+            ),
           },
         ]
       : []),

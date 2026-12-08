@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { INVITE_TTL_DAYS, newInviteToken } from "@/lib/invites";
-import { placementError, type Role } from "./adding";
+import { alreadyThere, placementError, type Role } from "./adding";
 
 type Actor = { id: string; role: Role; teamId: string; squadId: string | null };
 type Input = {
@@ -38,13 +38,19 @@ export async function addPeople(actor: Actor, input: Input, origin: string): Pro
   }
 
   const emails = input.people.map((p) => p.email.toLowerCase());
-  const taken = new Set((await prisma.user.findMany({ where: { email: { in: emails } }, select: { email: true } })).map((u) => u.email));
+  const existing = await prisma.user.findMany({
+    where: { email: { in: emails } },
+    select: { email: true, teamId: true, active: true, squad: { select: { id: true, name: true } } },
+  });
+  const takenBy = new Map(existing.map((u) => [u.email, u]));
+  const companyWide = actor.role === "ADMIN" || actor.role === "HR";
 
   const results: AddResult[] = [];
   for (const person of input.people) {
     const email = person.email.toLowerCase();
-    if (taken.has(email)) {
-      results.push({ ...person, email, ok: false, error: "Already has an account" });
+    const taken = takenBy.get(email);
+    if (taken) {
+      results.push({ ...person, email, ok: false, error: alreadyThere(taken, actor.teamId, input.squadId, companyWide) });
       continue;
     }
     if (input.method === "password") {

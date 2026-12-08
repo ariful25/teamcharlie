@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserOrNull } from "@/lib/session";
-import { permissions } from "@/lib/auth";
+import { getCurrentUserOrNull, can } from "@/lib/session";
 import { cancelOvertime, reviewOvertime } from "@/lib/services/overtime";
 import { overtimeReviewSchema } from "@/lib/validations";
 import { attendanceErrorResponse } from "@/lib/attendance/http";
@@ -9,7 +8,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const params = await props.params;
   const currentUser = await getCurrentUserOrNull();
   if (!currentUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!permissions.canEditAttendance(currentUser.role)) {
+  if (!can(currentUser, "editAttendance")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const parsed = overtimeReviewSchema.safeParse(await req.json().catch(() => ({})));
