@@ -90,7 +90,7 @@ export default function CharlieHq3D({ nodes, teamName }: { nodes: ClientNode[]; 
   }, [nodes]);
 
   return (
-    <div className="h-[380px] w-full overflow-hidden rounded-2xl">
+    <div className="h-[300px] w-full overflow-hidden rounded-2xl">
       <Canvas camera={{ position: [0, 2, 8], fov: 45 }}>
         <ambientLight intensity={0.6} />
         <pointLight position={[5, 5, 5]} intensity={1.2} color="#7dd3fc" />

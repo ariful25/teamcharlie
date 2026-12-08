@@ -34,6 +34,8 @@ type Option = { id: string; name: string };
 // passed), never manually chosen — see QuickAddTaskModal's STATUS_OPTIONS,
 // which excludes it for the same reason. It stays a real column here so
 // overdue work is visible, but isn't a drop target.
+const COLUMN_PREVIEW = 8;
+
 const COLUMNS: { status: string; label: string; droppable: boolean }[] = [
   { status: "UPCOMING", label: "Upcoming", droppable: true },
   { status: "IN_PROGRESS", label: "In Progress", droppable: true },
@@ -51,7 +53,9 @@ function TaskCardMini({ task, dragging }: { task: KanbanTask; dragging?: boolean
     >
       <div className="flex items-start justify-between gap-2">
         <p className="font-medium leading-snug">{task.title}</p>
-        <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>
+        {task.priority !== "NORMAL" && (
+          <Badge tone={priorityTone(task.priority)}>{task.priority.charAt(0) + task.priority.slice(1).toLowerCase()}</Badge>
+        )}
       </div>
       <p className="text-xs text-muted-foreground">
         {task.client?.name ?? "No client"} {task.category ? `· ${task.category.name}` : ""}
@@ -147,9 +151,15 @@ function Column({
   categories: Option[];
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, disabled: !droppable });
+  // Long columns show the first few cards; the rest are one click away so
+  // the page doesn't scroll forever.
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? tasks : tasks.slice(0, COLUMN_PREVIEW);
 
   return (
-    <div className="flex min-w-[260px] flex-1 flex-col gap-3">
+    // An empty column shrinks to a narrow drop strip so the columns with
+    // work in them get the width (five full columns don't fit next to the sidebar).
+    <div className={`flex flex-col gap-3 ${tasks.length === 0 ? "w-40 shrink-0" : "min-w-[230px] flex-1"}`}>
       <div className="flex items-center justify-between px-1">
         <p className="text-xs font-semibold text-muted-foreground">{label}</p>
         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{tasks.length}</span>
@@ -160,10 +170,19 @@ function Column({
           isOver ? "border-primary bg-primary/5" : "border-border/60"
         }`}
       >
-        {tasks.length === 0 && <p className="p-3 text-center text-xs text-muted-foreground">Nothing here</p>}
-        {tasks.map((t) => (
+        {tasks.length === 0 && <p className="p-3 text-center text-xs text-muted-foreground">{droppable ? "Drop a task here" : "Nothing here"}</p>}
+        {shown.map((t) => (
           <DraggableCard key={t.id} task={t} onDelete={onDelete} clients={clients} employees={employees} categories={categories} />
         ))}
+        {tasks.length > COLUMN_PREVIEW && (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="rounded-xl border border-border/60 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+          >
+            {showAll ? "Show less" : `Show ${tasks.length - COLUMN_PREVIEW} more`}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -100,7 +100,7 @@ export function TasksBoard({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-xl border border-border p-0.5">
             <button
@@ -148,48 +148,6 @@ export function TasksBoard({
           >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters{activeFilters ? ` (${activeFilters})` : ""}
           </button>
-          {/* On a phone the dropdowns fold behind the Filters button; from md up they sit inline. */}
-          <div className={cn("flex w-full flex-wrap gap-2 md:contents", !filtersOpen && "max-md:hidden")}>
-            {view === "list" && (
-              <Select
-                className="w-auto min-w-[140px]"
-                value={status}
-                onValueChange={setStatus}
-                placeholder="All Statuses"
-                options={[
-                  { value: "", label: "All Statuses" },
-                  { value: "UPCOMING", label: "Upcoming" },
-                  { value: "IN_PROGRESS", label: "In Progress" },
-                  { value: "COMPLETED", label: "Completed" },
-                  { value: "OVERDUE", label: "Overdue" },
-                  { value: "BLOCKED", label: "Blocked" },
-                ]}
-              />
-            )}
-            <Select
-              className="w-auto min-w-[140px]"
-              value={clientId}
-              onValueChange={setClientId}
-              placeholder="All Clients"
-              options={[{ value: "", label: "All Clients" }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
-            />
-            {!myTasksOnly && (
-              <Select
-                className="w-auto min-w-[150px]"
-                value={assignedUserId}
-                onValueChange={setAssignedUserId}
-                placeholder="All Employees"
-                options={[{ value: "", label: "All Employees" }, ...employees.map((e) => ({ value: e.id, label: e.name }))]}
-              />
-            )}
-            <Select
-              className="w-auto min-w-[150px]"
-              value={category}
-              onValueChange={setCategory}
-              placeholder="All Categories"
-              options={[{ value: "", label: "All Categories" }, ...categories.map((c) => ({ value: c.name, label: c.name }))]}
-            />
-          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {doneToday.length > 0 && (
@@ -221,6 +179,48 @@ export function TasksBoard({
             shiftTypes={shiftTypes.map((s) => ({ id: s.id, name: s.name }))}
           />
         </div>
+      </div>
+      {/* Filters get their own row. On a phone they fold behind the Filters button. */}
+      <div className={cn("flex w-full flex-wrap gap-2", !filtersOpen && "max-md:hidden")}>
+        {view === "list" && (
+          <Select
+            className="w-auto min-w-[140px]"
+            value={status}
+            onValueChange={setStatus}
+            placeholder="All Statuses"
+            options={[
+              { value: "", label: "All Statuses" },
+              { value: "UPCOMING", label: "Upcoming" },
+              { value: "IN_PROGRESS", label: "In Progress" },
+              { value: "COMPLETED", label: "Completed" },
+              { value: "OVERDUE", label: "Overdue" },
+              { value: "BLOCKED", label: "Blocked" },
+            ]}
+          />
+        )}
+        <Select
+          className="w-auto min-w-[140px]"
+          value={clientId}
+          onValueChange={setClientId}
+          placeholder="All Clients"
+          options={[{ value: "", label: "All Clients" }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
+        />
+        {!myTasksOnly && (
+          <Select
+            className="w-auto min-w-[150px]"
+            value={assignedUserId}
+            onValueChange={setAssignedUserId}
+            placeholder="All Employees"
+            options={[{ value: "", label: "All Employees" }, ...employees.map((e) => ({ value: e.id, label: e.name }))]}
+          />
+        )}
+        <Select
+          className="w-auto min-w-[150px]"
+          value={category}
+          onValueChange={setCategory}
+          placeholder="All Categories"
+          options={[{ value: "", label: "All Categories" }, ...categories.map((c) => ({ value: c.name, label: c.name }))]}
+        />
       </div>
 
       {later.length > 0 && (

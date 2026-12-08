@@ -95,9 +95,14 @@ export default async function DashboardPage() {
         <div className="min-w-0 space-y-8">
           {/* Client status */}
           <div>
-            <h2 className="mb-3 text-sm font-semibold text-muted-foreground">
-              Client Status
-            </h2>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-muted-foreground">Client status</h2>
+              {clientStats.length > 0 && (
+                <Link href="/clients" className="text-xs font-medium text-primary hover:brightness-110">
+                  All clients
+                </Link>
+              )}
+            </div>
             {clientStats.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">
                 No clients yet.{" "}
@@ -116,7 +121,8 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="space-y-5">
+        {/* On a phone the shift card (Check in) comes first: it's the first thing anyone does. */}
+        <div className="order-first space-y-5 lg:order-none">
           <ShiftCard
             state={shiftState}
             checklistItems={checkoutChecklistItems.map((c) => ({ id: c.id, label: c.label }))}

@@ -100,7 +100,9 @@ export function TaskCard({
               {task.client?.name ?? "No client"} {task.category ? `· ${task.category.name}` : ""}
             </p>
           </div>
-          <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>
+          {task.priority !== "NORMAL" && (
+            <Badge tone={priorityTone(task.priority)}>{task.priority.charAt(0) + task.priority.slice(1).toLowerCase()}</Badge>
+          )}
         </div>
 
         <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">

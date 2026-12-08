@@ -46,12 +46,13 @@ export function MyAttendance({ shifts, overtime, leads, today }: { shifts: Recor
         ) : (
           <ul className="divide-y divide-border/60">
             {shifts.map((v) => (
-              <li key={v.date} className="grid gap-2 px-5 py-3 sm:grid-cols-[140px_1fr_auto] sm:items-center">
+              <li key={v.date} className="grid grid-cols-[1fr_auto] items-start gap-3 px-5 py-3 sm:grid-cols-[140px_1fr_auto] sm:items-center">
                 <div>
                   <DayBadge dayKey={v.date} today={today} />
                   <p className="mt-1 text-[11px] text-muted-foreground">{scheduleLabel(v)}</p>
                 </div>
-                <div className="flex items-center gap-3">
+                {/* On a phone the day and the Fix button share the top line; the dial goes underneath. */}
+                <div className="order-3 col-span-2 flex items-center gap-3 sm:order-none sm:col-span-1">
                   <ShiftTimeline v={v} compact />
                   <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -70,10 +71,10 @@ export function MyAttendance({ shifts, overtime, leads, today }: { shifts: Recor
                   </p>
                   </div>
                 </div>
-                <div className="flex justify-end">
+                <div className="order-2 flex justify-end sm:order-none">
                   {FIXABLE.has(v.state) && v.review !== "APPROVED" && (
                     <Button size="sm" variant="outline" onClick={() => setClaimDay(v.date)}>
-                      Fix
+                      Fix times
                     </Button>
                   )}
                 </div>

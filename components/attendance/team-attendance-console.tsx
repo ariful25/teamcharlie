@@ -267,7 +267,7 @@ export function TeamAttendanceConsole({
                   <div className="flex justify-end">
                     {/* No action on a shift that's still running — "Correct" would end it. */}
                     {v.state === "OFF" || v.state === "NOT_STARTED" || v.state === "LEAVE" || v.state === "WORKING" ? (
-                      <span className="text-[11px] text-muted-foreground">·</span>
+                      null
                     ) : (
                       <Button
                         size="sm"

@@ -20,25 +20,28 @@ export function ClientStatusCard({
   followUps: number;
 }) {
   return (
-    <Link href={`/clients/${id}`}>
+    <Link href={`/clients/${id}`} className="block h-full">
       <motion.div
         whileHover={{ y: -3 }}
-        className="glass rounded-2xl p-5 shadow-card transition-shadow hover:shadow-glow-sm cursor-pointer"
+        className="glass flex h-full cursor-pointer flex-col gap-3 rounded-2xl px-5 py-3 shadow-card transition-shadow hover:shadow-glow-sm"
       >
-        <div className="flex items-start justify-between">
-          <h3 className="text-sm font-semibold">{name}</h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="truncate text-sm font-semibold">{name}</h3>
           <Badge tone={statusTone(status)}>{status.charAt(0) + status.slice(1).toLowerCase().replace("_", " ")}</Badge>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-          <div>
-            <p className="text-lg font-semibold">
-              {completedTasks}/{totalTasks}
-            </p>
-            <p className="text-[11px] text-muted-foreground">Tasks</p>
-          </div>
-          <div>
-            <p className="text-lg font-semibold text-info">{followUps}</p>
-            <p className="text-[11px] text-muted-foreground">Follow-ups</p>
+        <div>
+          <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+            {totalTasks === 0 ? (
+              <span>No tasks today</span>
+            ) : (
+              <span>
+                <span className="font-display text-base font-semibold text-foreground">{completedTasks}</span> of {totalTasks} task
+                {totalTasks === 1 ? "" : "s"} done
+              </span>
+            )}
+            <span className={followUps > 0 ? "font-medium text-info" : ""}>
+              {followUps} follow-up{followUps === 1 ? "" : "s"}
+            </span>
           </div>
         </div>
       </motion.div>

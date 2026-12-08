@@ -20,10 +20,10 @@ import { MyAttendance } from "@/components/attendance/my-attendance";
 import { PeriodTable } from "@/components/attendance/period-table";
 import { MonthSelector } from "@/components/attendance/month-selector";
 import { WeekSelector } from "@/components/attendance/week-selector";
-import { Panel, StatTile } from "@/components/attendance/ui";
+import { Panel } from "@/components/attendance/ui";
+import { HoursSummary } from "@/components/attendance/hours-summary";
 import { LeavePanel } from "@/components/attendance/leave-panel";
 import { leaveBalances, leaveViews } from "@/lib/leave/service";
-import { hm } from "@/lib/attendance/format";
 
 export default async function AttendancePage(
   props: { searchParams: Promise<{ year?: string; month?: string; weekStart?: string }> }
@@ -89,9 +89,10 @@ export default async function AttendancePage(
         {isLead && (
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/attendance/admin?tab=review">
-              <Button variant={queue.length ? "primary" : "secondary"}>
+              {/* Secondary on purpose: Check in is this page's one primary action. */}
+              <Button variant="secondary">
                 <ShieldCheck className="h-4 w-4" /> Team Attendance
-                {queue.length > 0 && <span className="rounded-full bg-background/30 px-1.5 text-xs">{queue.length} to review</span>}
+                {queue.length > 0 && <span className="rounded-full bg-warning/15 px-1.5 text-xs text-warning">{queue.length} to review</span>}
               </Button>
             </Link>
             <Link href="/shift-schedule">
@@ -103,18 +104,9 @@ export default async function AttendancePage(
         )}
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-golden-r">
+      <div className="grid items-start gap-8 lg:grid-cols-golden-r">
         <ShiftCard state={shiftState} checklistItems={checklist.map((c) => ({ id: c.id, label: c.label }))} leads={leads} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatTile label="Paid this week" value={hm((w?.regularMinutes ?? 0) + (w?.overtimeMinutes ?? 0))} hint={`of ${hm(w?.scheduledMinutes ?? 0)} scheduled`} tone="primary" />
-          <StatTile label="Overtime this week" value={hm(w?.overtimeMinutes ?? 0)} hint="approved only" tone="accent" />
-          <StatTile label="Pending review" value={hm((w?.pendingMinutes ?? 0))} hint={`${w?.needsReview ?? 0} shift(s)`} tone={w?.needsReview ? "warning" : "muted"} />
-          <StatTile label="Late this week" value={w?.lateCount ?? 0} hint="incl. missed check-ins" tone={w?.lateCount ? "warning" : "muted"} />
-          <StatTile label="Paid this month" value={hm((m?.regularMinutes ?? 0) + (m?.overtimeMinutes ?? 0))} hint={`of ${hm(m?.scheduledMinutes ?? 0)} scheduled`} tone="primary" />
-          <StatTile label="Overtime this month" value={hm(m?.overtimeMinutes ?? 0)} tone="accent" />
-          <StatTile label="Unapproved extra" value={hm(m?.extraMinutes ?? 0)} hint="this month · not paid" tone={m?.extraMinutes ? "danger" : "muted"} />
-          <StatTile label="Missed punches" value={m?.missedPunches ?? 0} hint="this month" tone={m?.missedPunches ? "danger" : "muted"} />
-        </div>
+        <HoursSummary week={w} month={m} />
       </div>
 
       <MyAttendance shifts={mine?.shifts ?? []} overtime={myOvertime} leads={leads} today={dayKey(today)} />

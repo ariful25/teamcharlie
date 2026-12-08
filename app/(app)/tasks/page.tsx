@@ -14,7 +14,7 @@ export default async function TasksPage() {
     <div className="space-y-8">
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Tasks</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Today&apos;s task instances across all clients.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Everything due today.<span className="hidden md:inline"> Drag a card to change its status.</span></p>
       </div>
       <TasksBoard
         tasks={tasks}
