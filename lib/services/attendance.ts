@@ -257,7 +257,7 @@ export async function checkIn(userId: string) {
   if (result.count === 0) throw new AttendanceError("ALREADY_CHECKED_IN", "You've already checked in for this shift.", 409);
 
   // Notifications never roll back or block the attendance write.
-  const { discord, slack } = await notifyCheckIn(user.teamId, {
+  const { discord, slack } = await notifyCheckIn({ teamId: user.teamId, squadId: user.squadId }, {
     employeeName: user.name,
     teamName: user.team.name,
     timezone: tz,
@@ -329,7 +329,7 @@ export async function checkOut(userId: string, checklist?: ChecklistAnswer[]) {
     });
     if (result.count === 0) throw new AttendanceError("ALREADY_CHECKED_OUT", "You've already checked out.", 409);
 
-    const { discord, slack } = await notifyCheckOut(user.teamId, {
+    const { discord, slack } = await notifyCheckOut({ teamId: user.teamId, squadId: user.squadId }, {
       employeeName: user.name,
       teamName: user.team.name,
       timezone: user.team.timezone,
@@ -364,7 +364,7 @@ export async function checkOut(userId: string, checklist?: ChecklistAnswer[]) {
   await audit(prisma, stopped.id, userId, "CONFIRM_CHECKOUT", snapshot(stopped), { reportedCheckOutAt: now });
 
   const capHours = user.team.settings?.autoCheckoutHours ?? 10;
-  const { discord, slack } = await notifyCheckOut(user.teamId, {
+  const { discord, slack } = await notifyCheckOut({ teamId: user.teamId, squadId: user.squadId }, {
     employeeName: user.name,
     teamName: user.team.name,
     timezone: user.team.timezone,
@@ -503,7 +503,7 @@ export async function reviewRecord(reviewer: Reviewer, input: ReviewInput) {
       },
     });
     await audit(prisma, record.id, reviewer.id, "APPROVE_CHECK_IN", before, snapshot(updated), note);
-    const { discord, slack } = await notifyCheckIn(subject.teamId, {
+    const { discord, slack } = await notifyCheckIn({ teamId: subject.teamId, squadId: subject.squadId }, {
       employeeName: subject.name,
       teamName: subject.team.name,
       timezone: subject.team.timezone,
@@ -579,7 +579,7 @@ export async function reviewRecord(reviewer: Reviewer, input: ReviewInput) {
   // The check-out notification for a forgotten check-out is sent only now,
   // once someone has confirmed it (unless the employee already confirmed).
   if (!record.checkoutNotifiedAt) {
-    const { discord, slack } = await notifyCheckOut(subject.teamId, {
+    const { discord, slack } = await notifyCheckOut({ teamId: subject.teamId, squadId: subject.squadId }, {
       employeeName: subject.name,
       teamName: subject.team.name,
       timezone: subject.team.timezone,
@@ -608,7 +608,7 @@ export async function retryNotificationSync(recordId: string, kind: "checkin" | 
   if (kind === "checkin") {
     const checkInAt = record.actualCheckIn ?? record.effectiveCheckIn;
     if (!checkInAt) throw new Error("NO_CHECK_IN_RECORDED");
-    const result = await sendCheckInVia(channel, record.user.teamId, {
+    const result = await sendCheckInVia(channel, { teamId: record.user.teamId, squadId: record.user.squadId }, {
       employeeName: record.user.name,
       teamName: record.user.team.name,
       timezone: record.user.team.timezone,
@@ -627,7 +627,7 @@ export async function retryNotificationSync(recordId: string, kind: "checkin" | 
 
   const checkOutAt = record.actualCheckOut ?? record.effectiveCheckOut ?? record.reportedCheckOutAt;
   if (!checkOutAt) throw new Error("NO_CHECK_OUT_RECORDED");
-  const result = await sendCheckOutVia(channel, record.user.teamId, {
+  const result = await sendCheckOutVia(channel, { teamId: record.user.teamId, squadId: record.user.squadId }, {
     employeeName: record.user.name,
     teamName: record.user.team.name,
     timezone: record.user.team.timezone,

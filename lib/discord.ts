@@ -1,5 +1,5 @@
 // Server-side ONLY. Never import this from a client component.
-// Webhook URLs / bot tokens are never sent to the browser. Which URL a
+// Webhook URLs / bot tokens are never sent to the browser. Which channel a
 // message goes to is decided per team in lib/notifications.ts.
 
 import { formatTime, formatDayFull, formatMinutesAsHm } from "@/lib/time";
@@ -50,7 +50,11 @@ export async function postToWebhook(url: string, content: string): Promise<{ ok:
   }
 }
 
-export async function sendCheckInNotification(payload: CheckInPayload, webhookUrl: string) {
+export type { CheckInPayload, CheckOutPayload };
+
+// Message text only. Where it goes (the team's own channel) is decided in
+// lib/notifications.ts.
+export function checkInContent(payload: CheckInPayload) {
   const emoji = payload.isLate ? "🟡" : "🟢";
   const statusLine = payload.isLate
     ? `Status: Late by ${payload.lateMinutes} minutes`
@@ -71,10 +75,10 @@ export async function sendCheckInNotification(payload: CheckInPayload, webhookUr
     .filter(Boolean)
     .join("\n");
 
-  return postToWebhook(webhookUrl, content);
+  return content;
 }
 
-export async function sendCheckOutNotification(payload: CheckOutPayload, webhookUrl: string) {
+export function checkOutContent(payload: CheckOutPayload) {
   const content = [
     `🔴 **Employee Check-Out**`,
     ``,
@@ -92,12 +96,11 @@ export async function sendCheckOutNotification(payload: CheckOutPayload, webhook
     .filter(Boolean)
     .join("\n");
 
-  return postToWebhook(webhookUrl, content);
+  return content;
 }
 
-export async function sendTestNotification(kind: "checkin" | "checkout" | "team", webhookUrl: string) {
-  const content = `✅ **${PRODUCT_NAME} Test Notification**\n\nThis is a test of the ${kind} channel connection.\nSource: ${PRODUCT_NAME}`;
-  return postToWebhook(webhookUrl, content);
+export function testContent(teamName: string) {
+  return [`✅ **${PRODUCT_NAME} test message**`, ``, `This is ${teamName}'s channel. Task updates, check-ins and alerts for ${teamName} will appear here.`].join("\n");
 }
 
 type KnowledgeExportPayload = {
@@ -107,11 +110,10 @@ type KnowledgeExportPayload = {
   itemCount: number;
 };
 
-// Optional — silently a no-op if DISCORD_KNOWLEDGE_EXPORT_WEBHOOK_URL isn't
-// set, same as every other webhook in this file. Gives admins/team leads
-// visibility into who pulled a CSV containing WiFi passwords and door codes
-// and when, without needing a dedicated audit-log feature.
-export async function sendKnowledgeExportNotification(payload: KnowledgeExportPayload, webhookUrl: string) {
+// Gives leads visibility into who pulled a CSV containing Wi-Fi passwords and
+// door codes, and when, without a dedicated audit-log feature.
+export type { KnowledgeExportPayload };
+export function knowledgeExportContent(payload: KnowledgeExportPayload) {
   const content = [
     `📤 **Property Knowledge Base Exported**`,
     ``,
@@ -121,5 +123,5 @@ export async function sendKnowledgeExportNotification(payload: KnowledgeExportPa
     `Properties: ${payload.itemCount}`,
     `Source: ${PRODUCT_NAME}`,
   ].join("\n");
-  return postToWebhook(webhookUrl, content);
+  return content;
 }

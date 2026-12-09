@@ -7,9 +7,8 @@
 // app/api/discord/interactions/route.ts for the click-handling side.
 //
 // Every function here is a best-effort no-op (returns {ok:false}, never
-// throws) when DISCORD_BOT_TOKEN or DISCORD_TASK_CHANNEL_ID isn't set yet,
-// so task routes can call these unconditionally without needing to guard
-// every call site on whether the bot has been configured.
+// throws) when the target channel or DISCORD_BOT_TOKEN isn't set, so call
+// sites never need to guard on configuration.
 
 import { postToWebhook } from "@/lib/discord";
 
@@ -18,7 +17,7 @@ const DISCORD_API = "https://discord.com/api/v10";
 type DiscordResult = { ok: boolean; error?: string; messageId?: string };
 
 function botConfigured() {
-  return !!process.env.DISCORD_BOT_TOKEN && !!process.env.DISCORD_TASK_CHANNEL_ID;
+  return !!process.env.DISCORD_BOT_TOKEN;
 }
 
 async function discordRequest(path: string, init: RequestInit): Promise<{ ok: boolean; error?: string; body?: any }> {
@@ -44,15 +43,16 @@ async function discordRequest(path: string, init: RequestInit): Promise<{ ok: bo
   }
 }
 
-// A team other than the home team has no bot — its task messages go to the
-// plain webhook it saved in Settings instead (text only; webhooks can't carry
-// the digest's clickable buttons).
-export type TaskTarget = { webhookUrl?: string | null };
+// One team's own channel (lib/notifications.ts picks it). A channel ID is
+// posted by the bot and keeps the clickable buttons; a webhook is text only.
+// There is deliberately no fallback: with no target, nothing is posted, so
+// one team's messages can never land in a shared or another team's channel.
+export type TaskTarget = { channelId?: string | null; webhookUrl?: string | null };
 
 async function postToTaskChannel(payload: Record<string, unknown>, target?: TaskTarget): Promise<DiscordResult> {
   if (target?.webhookUrl) return postToWebhook(target.webhookUrl, String(payload.content ?? ""));
-  const channelId = process.env.DISCORD_TASK_CHANNEL_ID;
-  if (!channelId) return { ok: false, error: "DISCORD_TASK_CHANNEL_ID not configured" };
+  const channelId = target?.channelId;
+  if (!channelId) return { ok: false, error: "This team has no Discord channel yet" };
   const result = await discordRequest(`/channels/${channelId}/messages`, {
     method: "POST",
     body: JSON.stringify(payload),

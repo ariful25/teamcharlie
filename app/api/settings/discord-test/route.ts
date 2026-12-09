@@ -1,35 +1,24 @@
-import { userCan } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { sendTestNotification } from "@/lib/discord";
-import { getTeamChannels } from "@/lib/notifications";
+import { getCurrentUserOrNull, can } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
+import { sendTeamTest } from "@/lib/notifications";
 
+// Sends a test message to one team's own Discord channel (Settings, Teams).
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getCurrentUserOrNull();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!can(user, "manageSquads")) return NextResponse.json({ error: "Only an admin sets up team channels." }, { status: 403 });
 
-  if (!(await userCan("manageNotificationSettings"))) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const { squadId } = await req.json().catch(() => ({}));
+  const squad = typeof squadId === "string" ? await prisma.squad.findFirst({ where: { id: squadId, teamId: user.teamId }, select: { id: true, name: true } }) : null;
+  if (!squad) return NextResponse.json({ error: "Team not found" }, { status: 404 });
 
-  const { kind } = await req.json().catch(() => ({}));
-  if (!["checkin", "checkout", "team"].includes(kind)) {
-    return NextResponse.json({ error: "Invalid kind" }, { status: 400 });
-  }
-
-  // The env webhooks belong to the home team only — any other team tests the
-  // webhook saved in its own Settings.
-  const channels = await getTeamChannels(session.user.teamId as string);
-  const url =
-    channels.isHomeTeam && kind === "checkin"
-      ? process.env.DISCORD_CHECKIN_WEBHOOK_URL
-      : channels.isHomeTeam && kind === "checkout"
-        ? process.env.DISCORD_CHECKOUT_WEBHOOK_URL
-        : channels.webhookUrl;
-  const result = await sendTestNotification(kind, url || "");
+  const result = await sendTeamTest({ teamId: user.teamId, squadId: squad.id }, squad.name);
   if (!result.ok) {
-    return NextResponse.json({ error: result.error ?? "Test failed" }, { status: 500 });
+    const hint = /50001|Missing Access|403/.test(result.error ?? "")
+      ? " The bot can't see that channel: in Discord, add the bot (or its role) to the channel's permissions."
+      : "";
+    return NextResponse.json({ error: `${result.error ?? "Test failed"}.${hint}` }, { status: 502 });
   }
   return NextResponse.json({ ok: true });
 }

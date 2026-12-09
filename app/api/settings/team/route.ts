@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
-  const { name, timezone, discordWebhookUrl, autoCheckoutHours } = parsed.data;
+  const { name, timezone, autoCheckoutHours } = parsed.data;
 
   if (name) {
     const clash = await prisma.team.findFirst({ where: { name, NOT: { id: currentUser.teamId } }, select: { id: true } });
@@ -38,17 +38,6 @@ export async function PATCH(req: NextRequest) {
     });
   }
 
-  let webhookConfigured: boolean | undefined;
-  if (discordWebhookUrl !== undefined) {
-    const value = discordWebhookUrl || null;
-    const settings = await prisma.teamSettings.upsert({
-      where: { teamId: currentUser.teamId },
-      update: { discordWebhookUrl: value },
-      create: { teamId: currentUser.teamId, discordWebhookUrl: value },
-      select: { discordWebhookUrl: true },
-    });
-    webhookConfigured = !!settings.discordWebhookUrl;
-  }
-
-  return NextResponse.json({ team, webhookConfigured });
+  // Discord is set per team now (Settings, Discord / app/api/squads/[id]).
+  return NextResponse.json({ team });
 }

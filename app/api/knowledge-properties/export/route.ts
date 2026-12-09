@@ -45,13 +45,18 @@ export async function GET(req: NextRequest) {
   // when — never blocks or fails the download itself if Discord isn't
   // configured or is unreachable.
   const client = clientId ? items[0]?.client ?? (await prisma.client.findFirst({ where: { id: clientId, ...clientWall } })) : null;
+  // Each team hears about its own clients' properties, in its own channel.
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { name: true } });
-  await notifyKnowledgeExport(teamId, {
-    actorName: session.user.name ?? "Unknown user",
-    teamName: team?.name ?? "",
-    clientName: client?.name ?? null,
-    itemCount: items.length,
-  }).catch(() => {});
+  const perSquad = new Map<string | null, number>();
+  for (const item of items) perSquad.set(item.client.squadId, (perSquad.get(item.client.squadId) ?? 0) + 1);
+  await Promise.all(
+    [...perSquad].map(([squadId, itemCount]) =>
+      notifyKnowledgeExport(
+        { teamId, squadId },
+        { actorName: session.user.name ?? "Unknown user", teamName: team?.name ?? "", clientName: client?.name ?? null, itemCount }
+      ).catch(() => {})
+    )
+  );
 
   const csv = propertyKnowledgeItemsToCsv(items);
   return new NextResponse(csv, {

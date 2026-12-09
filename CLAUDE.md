@@ -170,6 +170,20 @@ show under "Needs a shift" until edited. Editing changes future copies and
 today's unfinished copy; deleting stops the series and, if asked, takes
 today's unfinished copy off the board. Past copies are never touched.
 
+## Discord notifications
+
+Each team (Squad) has its own Discord channel, set by an admin in Settings,
+Discord: a channel link (posted by the bot, keeps the Complete buttons) or a
+webhook URL (stored encrypted, never sent to the browser). Every message goes
+to the channel of the team it belongs to (the task's, the person's, the
+client's) and nowhere else: there is no company-wide channel and no
+fallback, so a team without a channel gets nothing. Routing is in
+`lib/notifications.ts` (`squadTarget` checks the team belongs to the
+company); pasted links are read by `lib/discord-destination.ts`
+(`npm run test:discord`); `npm run test:discord-routing` proves it end to
+end against a fake Discord on a local DB (also in CI). Slack is unchanged
+(home team only).
+
 ## Phone app (installable web app)
 
 There is no native app: Charlie HQ installs from the browser ("Add to Home

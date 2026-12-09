@@ -462,16 +462,7 @@ export const inviteAcceptSchema = z.object({
 export const teamSettingsSchema = z.object({
   name: z.string().trim().min(2, "Team name is required").max(60).optional(),
   timezone: timezoneField.optional(),
-  // "" clears it. Only Discord's own incoming-webhook URLs are accepted, so a
-  // saved value can't be used to make the server POST to arbitrary hosts.
   autoCheckoutHours: z.number().int().min(4, "At least 4 hours").max(24, "At most 24 hours").optional(),
-  discordWebhookUrl: z
-    .string()
-    .trim()
-    .refine((v) => v === "" || /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(v), {
-      message: "Paste a Discord webhook URL (https://discord.com/api/webhooks/…)",
-    })
-    .optional(),
 });
 
 // Teams inside the company. "Team Bravo" and "Bravo" are the same name.

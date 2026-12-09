@@ -1,6 +1,6 @@
 import { userCan } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
-import { getTeamChannels } from "@/lib/notifications";
+import { isHomeTeam } from "@/lib/notifications";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { sendTestNotification } from "@/lib/slack-bot";
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
 
   // Slack is wired to the deployment's single Slack app, which only the home
   // team uses — see lib/notifications.ts.
-  if (!(await getTeamChannels(session.user.teamId as string)).isHomeTeam) {
+  if (!(await isHomeTeam(session.user.teamId as string))) {
     return NextResponse.json({ error: "Slack isn't available for this team yet. Use a Discord webhook instead." }, { status: 400 });
   }
 

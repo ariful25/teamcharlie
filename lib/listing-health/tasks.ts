@@ -32,7 +32,10 @@ export async function createFixTask(input: {
   key: string; // issue code or "theme:<key>"
   assignedUserId?: string | null;
 }) {
-  const property = await prisma.propertyKnowledgeItem.findFirst({ where: { id: input.propertyId, client: { teamId: input.teamId } } });
+  const property = await prisma.propertyKnowledgeItem.findFirst({
+    where: { id: input.propertyId, client: { teamId: input.teamId } },
+    include: { client: { select: { squadId: true } } },
+  });
   if (!property) throw new ListingHealthError("Listing not found.", 404);
   if (input.assignedUserId) {
     const assignee = await prisma.user.findFirst({ where: { id: input.assignedUserId, teamId: input.teamId, active: true } });
@@ -76,6 +79,8 @@ export async function createFixTask(input: {
   const task = await prisma.task.create({
     data: {
       teamId: input.teamId,
+      // The client's team, so its lead and staff see the task (and its channel hears about it).
+      squadId: property.client.squadId,
       clientId: property.clientId,
       propertyName: property.internalName,
       categoryId: category?.id ?? null,

@@ -61,9 +61,8 @@ Fill in:
   to the same value as `DATABASE_URL` — Prisma needs a direct connection to run
   `db push`/migrations.
 - `NEXTAUTH_SECRET` — generate with `openssl rand -base64 32`
-- `DISCORD_CHECKIN_WEBHOOK_URL` / `DISCORD_CHECKOUT_WEBHOOK_URL` — create two Discord
-  webhooks (Server Settings → Integrations → Webhooks) pointed at your check-in and
-  check-out channels. These are read server-side only and are never sent to the browser.
+- Discord: no env var needed. An admin gives each team its own channel in
+  Settings, Discord (a channel link if `DISCORD_BOT_TOKEN` is set, else a webhook URL).
 
 ### 3. Set up the database
 
@@ -101,7 +100,7 @@ Add these environment variables in Vercel for the Production environment:
 - `NEXTAUTH_URL` — the deployed Vercel URL
 - `NEXTAUTH_SECRET` — a new random production secret
 - `TEAM_TIMEZONE` and `NEXT_PUBLIC_TEAM_TIMEZONE` — normally `Asia/Dhaka`
-- `DISCORD_CHECKIN_WEBHOOK_URL` and `DISCORD_CHECKOUT_WEBHOOK_URL` — optional webhooks
+- `DISCORD_BOT_TOKEN` and `DISCORD_PUBLIC_KEY` — optional, for Discord posts with buttons
 
 Before the first production deployment, apply the Prisma schema to the production
 database with `npm run db:push` using the production environment values, then run

@@ -248,6 +248,12 @@ model Squad {
   team      Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   name      String
   active    Boolean      @default(true)
+  // This team's own Discord channel: every notification about its people,
+  // tasks and clients goes here and nowhere else (there is no shared channel).
+  // Either a channel ID (posted by the company's bot, keeps buttons) or a
+  // webhook URL, encrypted with lib/crypto.ts because it works like a password.
+  discordChannelId String?
+  discordWebhook   String?
   users     User[]
   clients   Client[]
   tasks     Task[]

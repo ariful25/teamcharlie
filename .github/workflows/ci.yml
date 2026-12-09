@@ -63,6 +63,9 @@ jobs:
       - name: Old email text is cleared after 90 days
         run: npm run test:retention-e2e
 
+      - name: Each team's Discord messages reach only its own channel
+        run: npm run test:discord-routing
+
       - name: Build
         run: npx next build
 

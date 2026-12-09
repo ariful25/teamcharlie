@@ -11,7 +11,7 @@ import { getScope, inSquad } from "@/lib/scope";
 import { UsersManagementTable } from "@/components/settings/users-management-table";
 import { CheckoutChecklistPanel } from "@/components/settings/checkout-checklist-panel";
 import { TeamProfileForm } from "@/components/settings/team-profile-form";
-import { TeamWebhookPanel } from "@/components/settings/team-webhook-panel";
+import { TeamDiscordPanel } from "@/components/settings/team-discord-panel";
 import { InvitesPanel } from "@/components/settings/invites-panel";
 import { HOME_TEAM_SLUG, PRODUCT_NAME } from "@/lib/brand";
 import { AiSettingsPanel } from "@/components/settings/ai-settings-panel";
@@ -32,7 +32,7 @@ export default async function SettingsPage() {
   const canManageNotifications = can(currentUser, "manageNotificationSettings");
 
   const [team, users, shiftTypes, checklistItems, invites, squads] = await Promise.all([
-    prisma.team.findUniqueOrThrow({ where: { id: currentUser.teamId }, include: { settings: { select: { discordWebhookUrl: true, autoCheckoutHours: true, anthropicModel: true, openaiModel: true, permissions: true } } } }),
+    prisma.team.findUniqueOrThrow({ where: { id: currentUser.teamId }, include: { settings: { select: { autoCheckoutHours: true, anthropicModel: true, openaiModel: true, permissions: true } } } }),
     // Members of the team being looked at (Admin and HR: the switcher's pick, or everyone).
     prisma.user.findMany({ where: inSquad(scope), orderBy: { name: "asc" } }),
     prisma.shiftType.findMany({ where: { teamId: currentUser.teamId, active: true }, orderBy: { startTime: "asc" } }),
@@ -54,12 +54,18 @@ export default async function SettingsPage() {
         id: true,
         name: true,
         active: true,
+        discordChannelId: true,
+        discordWebhook: true,
         users: { where: { active: true }, select: { name: true, role: true } },
         _count: { select: { clients: { where: { active: true } } } },
       },
     }),
   ]);
   const activeSquads = squads.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name }));
+  // Never the webhook URL itself: only whether one is saved.
+  const activeTeamDiscord = squads
+    .filter((s) => s.active)
+    .map((s) => ({ id: s.id, name: s.name, channelId: s.discordChannelId, hasWebhook: !!s.discordWebhook }));
   const teamRows: TeamRow[] = squads.map((s) => ({
     id: s.id,
     name: s.name,
@@ -106,8 +112,6 @@ export default async function SettingsPage() {
   // (lib/notifications.ts); every other team configures its own webhook.
   const isHomeTeam = team.slug === HOME_TEAM_SLUG;
 
-  const discordCheckinConfigured = !!process.env.DISCORD_CHECKIN_WEBHOOK_URL;
-  const discordCheckoutConfigured = !!process.env.DISCORD_CHECKOUT_WEBHOOK_URL;
   const slackCheckinConfigured = !!(process.env.SLACK_BOT_TOKEN && (process.env.SLACK_CHECKIN_CHANNEL_ID || process.env.SLACK_TASK_CHANNEL_ID));
   const slackCheckoutConfigured = !!(process.env.SLACK_BOT_TOKEN && (process.env.SLACK_CHECKOUT_CHANNEL_ID || process.env.SLACK_TASK_CHANNEL_ID));
 
@@ -285,40 +289,24 @@ export default async function SettingsPage() {
           },
         ]
       : []),
-    ...(!isHomeTeam && canManageNotifications
+    // One Discord channel per team (admin only); there is no company-wide channel.
+    ...(can(currentUser, "manageSquads")
       ? [
           {
             id: "discord",
             group: "Integrations" as const,
             label: "Discord",
-            description: "Post check-ins, check-outs and alerts to a Discord channel.",
-            status: team.settings?.discordWebhookUrl ? { text: "Connected", tone: "ok" as const } : { text: "Not set up", tone: "off" as const },
-            content: <TeamWebhookPanel configured={!!team.settings?.discordWebhookUrl} />,
+            description: "Each team's own channel for task updates, check-ins and alerts.",
+            status: (() => {
+              const n = activeTeamDiscord.filter((t) => t.channelId || t.hasWebhook).length;
+              return n ? { text: `${n} of ${activeTeamDiscord.length} teams`, tone: "ok" as const } : { text: "Not set up", tone: "off" as const };
+            })(),
+            content: <TeamDiscordPanel teams={activeTeamDiscord} botAvailable={!!process.env.DISCORD_BOT_TOKEN} />,
           },
         ]
       : []),
     ...(isHomeTeam
       ? [
-          {
-            id: "discord",
-            group: "Integrations" as const,
-            label: "Discord",
-            description: "Check-in and check-out posts to your Discord channels.",
-            status: integrationStatus(discordCheckinConfigured, discordCheckoutConfigured),
-            content: (
-              <NotificationSettingsPanel
-                testEndpoint="/api/settings/discord-test"
-                checkinConfigured={discordCheckinConfigured}
-                checkoutConfigured={discordCheckoutConfigured}
-                helpText={
-                  <>
-                    Webhook URLs are set as server environment variables (<code>DISCORD_CHECKIN_WEBHOOK_URL</code>,{" "}
-                    <code>DISCORD_CHECKOUT_WEBHOOK_URL</code>) and never shown here once set.
-                  </>
-                }
-              />
-            ),
-          },
           {
             id: "slack",
             group: "Integrations" as const,

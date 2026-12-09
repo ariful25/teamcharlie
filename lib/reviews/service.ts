@@ -62,7 +62,7 @@ const stayRef = (stayId: string, key: string) => `stay:${stayId}:${key}`;
  * any other open pipeline task for it and creates the one this stage needs.
  */
 async function syncStayTask(stayId: string, actorId: string | null) {
-  const stay = await prisma.guestStay.findUnique({ where: { id: stayId }, include: { property: true } });
+  const stay = await prisma.guestStay.findUnique({ where: { id: stayId }, include: { property: { include: { client: { select: { squadId: true } } } } } });
   if (!stay) return;
   const want = taskFor(stay.stage as Stage, stay.rating, !!stay.hostReviewedAt);
   const open = await prisma.task.findMany({
@@ -99,6 +99,8 @@ ${tpl("REVIEW_REQUEST")}`,
   const task = await prisma.task.create({
     data: {
       teamId: stay.teamId,
+      // The listing's client's team, so its lead and staff see the task.
+      squadId: stay.property?.client.squadId ?? null,
       clientId: stay.property?.clientId ?? null,
       propertyName: stay.property?.internalName ?? null,
       categoryId: category?.id ?? null,

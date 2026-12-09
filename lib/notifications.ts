@@ -1,20 +1,22 @@
-// Server-side ONLY. Fans every notification out to the channels configured
-// for the event's own team — one call site per event, so adding a channel
-// later only means editing this file.
+// Server-side ONLY. Fans every notification out to the channels of the event's
+// own team — one call site per event, so adding a channel later only means
+// editing this file.
 //
-// Routing (multi-team):
-// - The home team (HOME_TEAM_SLUG, lib/brand.ts) keeps the deployment's
-//   env-configured Discord webhooks, Discord bot and Slack app.
-// - Every other team only ever posts to the single Discord webhook it saved
-//   in its own Settings (TeamSettings.discordWebhookUrl), or nowhere. Before
-//   this, every team's events went to the env channels — i.e. one company's
-//   task and attendance activity would have landed in another's Discord.
+// Routing:
+// - Discord: every team (Squad: Alfa, Bravo...) has its own channel, set by an
+//   admin in Settings, Teams. A message goes to the channel of the team it
+//   belongs to (the task's team, the person's team, the client's team) and
+//   nowhere else. There is no shared company channel and no fallback: a team
+//   without a channel gets no Discord messages, and an event with no team
+//   (an admin's own check-in) posts nothing.
+// - Slack: unchanged, the home team's (HOME_TEAM_SLUG) env-configured app only.
 //
 // Each sender is a best-effort no-op ({ ok: false }) when its channel isn't
 // configured, so call sites never need to guard on that.
 
 import { prisma } from "@/lib/prisma";
 import { HOME_TEAM_SLUG } from "@/lib/brand";
+import { decryptSecret } from "@/lib/crypto";
 import * as discord from "@/lib/discord";
 import * as discordBot from "@/lib/discord-bot";
 import * as slack from "@/lib/slack-bot";
@@ -30,108 +32,95 @@ type TaskForNotify = {
   status?: string;
   dueTime?: string | null;
   propertyName?: string | null;
+  squadId?: string | null;
   client?: { name: string } | null;
   assignedUser?: NotifyUser | null;
 };
 
 type Result = { ok: boolean; error?: string };
 
-const NOT_CONFIGURED: Result = { ok: false, error: "Not configured for this team" };
+/** Who an event belongs to: the company, and the team inside it. */
+export type Audience = { teamId: string; squadId: string | null | undefined };
 
-export type TeamChannels = { isHomeTeam: boolean; webhookUrl: string | null };
+const NO_CHANNEL: Result = { ok: false, error: "This team has no Discord channel yet" };
 
-export async function getTeamChannels(teamId: string): Promise<TeamChannels> {
-  const team = await prisma.team.findUnique({
-    where: { id: teamId },
-    select: { slug: true, settings: { select: { discordWebhookUrl: true } } },
+/** The team's own Discord channel, or null. Always checks the team belongs
+ *  to the company, so a stray squadId can never reach another company. */
+export async function squadTarget(to: Audience): Promise<discordBot.TaskTarget | null> {
+  if (!to.squadId) return null;
+  const squad = await prisma.squad.findFirst({
+    where: { id: to.squadId, teamId: to.teamId },
+    select: { discordChannelId: true, discordWebhook: true },
   });
-  return {
-    isHomeTeam: team?.slug === HOME_TEAM_SLUG,
-    webhookUrl: team?.settings?.discordWebhookUrl || null,
-  };
+  if (squad?.discordChannelId) return { channelId: squad.discordChannelId };
+  const url = squad?.discordWebhook ? decryptSecret(squad.discordWebhook) : null;
+  return url ? { webhookUrl: url } : null;
 }
 
-/** Discord webhook for an attendance/export event: the env URL for the home
- *  team, the team's own webhook otherwise. */
-function attendanceWebhook(channels: TeamChannels, envUrl: string | undefined) {
-  if (channels.isHomeTeam) return envUrl || channels.webhookUrl || "";
-  return channels.webhookUrl || "";
+export async function isHomeTeam(teamId: string) {
+  const team = await prisma.team.findUnique({ where: { id: teamId }, select: { slug: true } });
+  return team?.slug === HOME_TEAM_SLUG;
 }
 
-/** Where task-channel messages go: the bot (no target) for the home team, the
- *  team's webhook for anyone else, or null to skip Discord entirely. */
-function taskTarget(channels: TeamChannels): discordBot.TaskTarget | null {
-  if (channels.isHomeTeam) return {};
-  return channels.webhookUrl ? { webhookUrl: channels.webhookUrl } : null;
+async function toDiscord(to: Audience, content: string): Promise<Result> {
+  const target = await squadTarget(to);
+  return target ? discordBot.sendTaskChannelText(content, target) : NO_CHANNEL;
 }
 
-type CheckInPayload = Parameters<typeof discord.sendCheckInNotification>[0];
-type CheckOutPayload = Parameters<typeof discord.sendCheckOutNotification>[0];
+type CheckInPayload = discord.CheckInPayload;
+type CheckOutPayload = discord.CheckOutPayload;
 
-export async function sendCheckInVia(channel: "discord" | "slack", teamId: string, payload: CheckInPayload): Promise<Result> {
-  const channels = await getTeamChannels(teamId);
-  if (channel === "slack") return channels.isHomeTeam ? slack.sendCheckInNotification(payload) : NOT_CONFIGURED;
-  return discord.sendCheckInNotification(payload, attendanceWebhook(channels, process.env.DISCORD_CHECKIN_WEBHOOK_URL));
+export async function sendCheckInVia(channel: "discord" | "slack", to: Audience, payload: CheckInPayload): Promise<Result> {
+  if (channel === "slack") return (await isHomeTeam(to.teamId)) ? slack.sendCheckInNotification(payload) : { ok: false, error: "Not configured for this team" };
+  return toDiscord(to, discord.checkInContent(payload));
 }
 
-export async function sendCheckOutVia(channel: "discord" | "slack", teamId: string, payload: CheckOutPayload): Promise<Result> {
-  const channels = await getTeamChannels(teamId);
-  if (channel === "slack") return channels.isHomeTeam ? slack.sendCheckOutNotification(payload) : NOT_CONFIGURED;
-  return discord.sendCheckOutNotification(payload, attendanceWebhook(channels, process.env.DISCORD_CHECKOUT_WEBHOOK_URL));
+export async function sendCheckOutVia(channel: "discord" | "slack", to: Audience, payload: CheckOutPayload): Promise<Result> {
+  if (channel === "slack") return (await isHomeTeam(to.teamId)) ? slack.sendCheckOutNotification(payload) : { ok: false, error: "Not configured for this team" };
+  return toDiscord(to, discord.checkOutContent(payload));
 }
 
-export async function notifyCheckIn(teamId: string, payload: CheckInPayload) {
-  const [d, s] = await Promise.all([sendCheckInVia("discord", teamId, payload), sendCheckInVia("slack", teamId, payload)]);
+export async function notifyCheckIn(to: Audience, payload: CheckInPayload) {
+  const [d, s] = await Promise.all([sendCheckInVia("discord", to, payload), sendCheckInVia("slack", to, payload)]);
   return { discord: d, slack: s };
 }
 
-export async function notifyCheckOut(teamId: string, payload: CheckOutPayload) {
-  const [d, s] = await Promise.all([sendCheckOutVia("discord", teamId, payload), sendCheckOutVia("slack", teamId, payload)]);
+export async function notifyCheckOut(to: Audience, payload: CheckOutPayload) {
+  const [d, s] = await Promise.all([sendCheckOutVia("discord", to, payload), sendCheckOutVia("slack", to, payload)]);
   return { discord: d, slack: s };
 }
 
-export async function notifyKnowledgeExport(teamId: string, payload: Parameters<typeof discord.sendKnowledgeExportNotification>[0]) {
-  const channels = await getTeamChannels(teamId);
+export async function notifyKnowledgeExport(to: Audience, payload: discord.KnowledgeExportPayload) {
   await Promise.all([
-    discord.sendKnowledgeExportNotification(payload, attendanceWebhook(channels, process.env.DISCORD_KNOWLEDGE_EXPORT_WEBHOOK_URL)),
-    channels.isHomeTeam ? slack.sendKnowledgeExportNotification(payload) : null,
+    toDiscord(to, discord.knowledgeExportContent(payload)),
+    (await isHomeTeam(to.teamId)) ? slack.sendKnowledgeExportNotification(payload) : null,
   ]);
 }
 
-// Shared shape of every task event: Discord (bot or team webhook) + Slack
-// (home team only).
-async function fanOutTask(
-  teamId: string,
-  toDiscord: (target: discordBot.TaskTarget) => Promise<unknown>,
-  toSlack: () => Promise<unknown>
-) {
-  const channels = await getTeamChannels(teamId);
-  const target = taskTarget(channels);
-  await Promise.all([target ? toDiscord(target) : null, channels.isHomeTeam ? toSlack() : null]);
+/** Sends the team's test message. Used by Settings, Teams. */
+export async function sendTeamTest(to: Audience, teamName: string): Promise<Result> {
+  return toDiscord(to, discord.testContent(teamName));
 }
 
+// Shared shape of every task event: the team's Discord channel + Slack (home
+// team only).
+async function fanOutTask(to: Audience, send: (target: discordBot.TaskTarget) => Promise<unknown>, toSlack: () => Promise<unknown>) {
+  const [target, home] = await Promise.all([squadTarget(to), isHomeTeam(to.teamId)]);
+  await Promise.all([target ? send(target) : null, home ? toSlack() : null]);
+}
+
+const taskAudience = (teamId: string, task: TaskForNotify): Audience => ({ teamId, squadId: task.squadId });
+
 export async function notifyTaskCreated(teamId: string, task: TaskForNotify, actorName: string) {
-  await fanOutTask(
-    teamId,
-    (t) => discordBot.sendTaskCreated(task, actorName, t),
-    () => slack.sendTaskCreated(task, actorName)
-  );
+  await fanOutTask(taskAudience(teamId, task), (t) => discordBot.sendTaskCreated(task, actorName, t), () => slack.sendTaskCreated(task, actorName));
 }
 
 export async function notifyTaskEdited(teamId: string, task: TaskForNotify, actorName: string) {
-  await fanOutTask(
-    teamId,
-    (t) => discordBot.sendTaskEdited(task, actorName, t),
-    () => slack.sendTaskEdited(task, actorName)
-  );
+  await fanOutTask(taskAudience(teamId, task), (t) => discordBot.sendTaskEdited(task, actorName, t), () => slack.sendTaskEdited(task, actorName));
 }
 
 export async function notifyTaskDeleted(teamId: string, task: TaskForNotify, actorName: string) {
-  await fanOutTask(
-    teamId,
-    (t) => discordBot.sendTaskDeleted(task, actorName, t),
-    () => slack.sendTaskDeleted(task, actorName)
-  );
+  await fanOutTask(taskAudience(teamId, task), (t) => discordBot.sendTaskDeleted(task, actorName, t), () => slack.sendTaskDeleted(task, actorName));
 }
 
 export async function notifyTaskStatusChanged(
@@ -141,34 +130,35 @@ export async function notifyTaskStatusChanged(
   actorName: string
 ) {
   await fanOutTask(
-    teamId,
+    taskAudience(teamId, task),
     (t) => discordBot.sendTaskStatusChanged(task, status, actorName, t),
     () => slack.sendTaskStatusChanged(task, status, actorName)
   );
 }
 
+/** Overdue tasks are split by team: each team hears only about its own. */
 export async function notifyTasksOverdue(teamId: string, tasks: TaskForNotify[]) {
-  await fanOutTask(
-    teamId,
-    (t) => discordBot.sendTasksOverdue(tasks, t),
-    () => slack.sendTasksOverdue(tasks)
+  const bySquad = new Map<string | null, TaskForNotify[]>();
+  for (const t of tasks) bySquad.set(t.squadId ?? null, [...(bySquad.get(t.squadId ?? null) ?? []), t]);
+  await Promise.all(
+    [...bySquad].map(([squadId, list]) =>
+      fanOutTask({ teamId, squadId }, (t) => discordBot.sendTasksOverdue(list, t), () => slack.sendTasksOverdue(list))
+    )
   );
 }
 
-/** Listing Health weekly-check alerts (rating drops, listings gone offline). */
-export async function notifyListingAlerts(teamId: string, lines: string[]) {
+/** Listing Health weekly-check alerts (rating drops, listings gone offline),
+ *  for one team's clients. */
+export async function notifyListingAlerts(to: Audience, lines: string[]) {
   if (lines.length === 0) return;
   const text = [`📉 Listing Health: ${lines.length} listing${lines.length === 1 ? "" : "s"} need attention`, "", ...lines.map((l) => `• ${l}`)].join("\n");
-  await fanOutTask(
-    teamId,
-    (t) => discordBot.sendTaskChannelText(text, t),
-    () => slack.sendTaskChannelText(text)
-  );
+  await fanOutTask(to, (t) => discordBot.sendTaskChannelText(text, t), () => slack.sendTaskChannelText(text));
 }
 
-export async function notifyDailyDigest(teamId: string, user: NotifyUser, tasks: TaskForNotify[]) {
+/** A person's digest goes to their own team's channel. */
+export async function notifyDailyDigest(teamId: string, user: NotifyUser & { squadId: string | null }, tasks: TaskForNotify[]) {
   await fanOutTask(
-    teamId,
+    { teamId, squadId: user.squadId },
     (t) => discordBot.sendDailyDigest(user, tasks, t),
     () => slack.sendDailyDigest(user, tasks)
   );

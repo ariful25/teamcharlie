@@ -17,7 +17,7 @@ export async function runWeeklyChecks(budgetMs = 50_000) {
     select: {
       id: true,
       internalName: true,
-      client: { select: { teamId: true, name: true } },
+      client: { select: { teamId: true, squadId: true, name: true } },
       healthSnapshots: { orderBy: { fetchedAt: "desc" }, take: 1, select: { fetchedAt: true, ok: true } },
     },
   });
@@ -30,7 +30,8 @@ export async function runWeeklyChecks(budgetMs = 50_000) {
     })
     .sort((a, b) => a.healthSnapshots[0].fetchedAt.getTime() - b.healthSnapshots[0].fetchedAt.getTime());
 
-  const alerts = new Map<string, { snapshotIds: string[]; lines: string[] }>();
+  // Keyed by company and team: each team is told only about its own clients.
+  const alerts = new Map<string, { teamId: string; squadId: string | null; snapshotIds: string[]; lines: string[] }>();
   let checked = 0;
   for (const listing of due) {
     if (Date.now() - started > budgetMs) break;
@@ -44,15 +45,16 @@ export async function runWeeklyChecks(budgetMs = 50_000) {
     if (drop) line = `${listing.internalName} (${listing.client.name}): ${drop.title}, now ${snapshot.rating?.toFixed(2)}`;
     else if (!snapshot.ok && wasOk) line = `${listing.internalName} (${listing.client.name}): listing page can't be read any more. Snoozed, delisted or URL changed?`;
     if (line) {
-      const entry = alerts.get(listing.client.teamId) ?? { snapshotIds: [], lines: [] };
+      const key = `${listing.client.teamId}:${listing.client.squadId ?? ""}`;
+      const entry = alerts.get(key) ?? { teamId: listing.client.teamId, squadId: listing.client.squadId, snapshotIds: [], lines: [] };
       entry.snapshotIds.push(snapshot.id);
       entry.lines.push(line);
-      alerts.set(listing.client.teamId, entry);
+      alerts.set(key, entry);
     }
   }
 
-  for (const [teamId, entry] of alerts) {
-    await notifyListingAlerts(teamId, entry.lines).catch(() => {});
+  for (const entry of alerts.values()) {
+    await notifyListingAlerts({ teamId: entry.teamId, squadId: entry.squadId }, entry.lines).catch(() => {});
     await prisma.listingHealthSnapshot.updateMany({ where: { id: { in: entry.snapshotIds } }, data: { alertSentAt: new Date() } });
   }
   return { due: due.length, checked, alerts: [...alerts.values()].reduce((s, a) => s + a.lines.length, 0) };
