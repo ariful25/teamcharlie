@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, CircleDashed, AlertCircle, Loader2, ExternalLink, RefreshCw, History } from "lucide-react";
@@ -147,6 +148,10 @@ export function ClientGoogleSheetPanel({
     }
   }
 
+  // Google's "invalid_grant" (or our own message for it) means the company
+  // login is dead: the fix is in Settings, not on this client.
+  const loginProblem = /invalid_grant|Google account login has expired/i.test(googleSheet?.lastSyncError ?? "");
+
   return (
     <Card>
       <CardHeader>
@@ -181,11 +186,18 @@ export function ClientGoogleSheetPanel({
           </>
         )}
 
-        {(status === "ERROR" || googleSheet?.lastSyncError) && (
-          <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
-            Sync Errors: {googleSheet?.lastSyncError}
-          </p>
-        )}
+        {(status === "ERROR" || googleSheet?.lastSyncError) &&
+          (loginProblem ? (
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
+              The company&apos;s Google login has expired, so no client sheet can sync.{" "}
+              <Link href="/settings?section=google" className="font-medium underline">
+                Reconnect Google in Settings
+              </Link>
+              , then press {status === "ERROR" ? "Retry" : "Sync now"} here.
+            </p>
+          ) : (
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{googleSheet?.lastSyncError ?? "Something went wrong."}</p>
+          ))}
 
         <div className="flex flex-wrap gap-2 pt-1">
           {status === "CONNECTED" && googleSheet?.spreadsheetUrl && (
@@ -205,7 +217,7 @@ export function ClientGoogleSheetPanel({
           {status === "CONNECTED" && <SyncLogModal clientId={clientId} />}
           {canManage && status !== "CONNECTED" && (
             <Button className="h-8 px-3 text-xs" onClick={handleCreate} disabled={busy || status === "CREATING"}>
-              {status === "ERROR" ? "Retry Create Spreadsheet" : "Create Google Spreadsheet"}
+              {status === "ERROR" ? "Retry" : "Create Google Spreadsheet"}
             </Button>
           )}
         </div>

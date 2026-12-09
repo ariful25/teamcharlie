@@ -283,6 +283,17 @@ model TeamSettings {
   // review — see docs/attendance-rules.md.
   autoCheckoutHours Int @default(10)
 
+  // The company's Google account for the Knowledge Base sheets
+  // (lib/google-sheets/client.ts), connected by an admin in Settings,
+  // Integrations. The refresh token is encrypted (lib/crypto.ts) and never
+  // sent to the browser. Without one, the server's GOOGLE_OAUTH_REFRESH_TOKEN
+  // is used as before.
+  googleRefreshTokenEnc String?
+  googleAccountEmail    String?
+  googleConnectedAt     DateTime?
+  googleCheckedAt       DateTime?
+  googleError           String?
+
   // Who may do what (Settings, Permissions): action -> roles, only for
   // actions changed from the default. Read through lib/permissions/catalog.ts,
   // which never grants beyond what an action may be given.

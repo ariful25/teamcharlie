@@ -5,8 +5,12 @@
 // service account needs) are Google Workspace-only.
 //
 // Usage:
-//   1. In Google Cloud Console: APIs & Services > Credentials > Create
-//      Credentials > OAuth client ID > Application type "Desktop app".
+// Normally not needed any more: an admin connects Google in Settings,
+// Integrations, Google. This sets the server-wide fallback login only.
+//
+//   1. In Google Cloud Console: APIs & Services > Credentials > the "Web
+//      application" OAuth client, with http://localhost:53682/oauth2callback
+//      added as an Authorized redirect URI.
 //   2. Set GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET in .env from
 //      that client.
 //   3. Run: npm run google:oauth-setup

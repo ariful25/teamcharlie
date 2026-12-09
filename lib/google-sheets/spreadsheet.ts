@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getSheetsClient, getDriveClient, isGoogleSheetsConfigured, isUsingServiceAccount } from "./client";
+import { getSheetsClient, getDriveClient, isGoogleSheetsConfigured, isUsingServiceAccount, withGoogleForTeam, googleErrorMessage } from "./client";
 import { TABS, SYSTEM_COLUMNS, seedSystemColumnRegistry } from "./columns";
 import { syncClientKnowledgeBase } from "./sync";
 
@@ -120,6 +120,11 @@ async function createTabs(spreadsheetId: string): Promise<Record<string, number>
 // @unique, but checking first avoids an orphaned Drive file on a retry.
 export async function createClientSpreadsheet(clientId: string) {
   const client = await prisma.client.findUniqueOrThrow({ where: { id: clientId } });
+  return withGoogleForTeam(client.teamId, () => createFor(client));
+}
+
+async function createFor(client: { id: string; name: string; teamId: string }) {
+  const clientId = client.id;
 
   const existing = await prisma.clientGoogleSheet.findUnique({ where: { clientId } });
   if (existing?.status === "CONNECTED" && existing.spreadsheetId) return existing;
@@ -222,7 +227,7 @@ export async function createClientSpreadsheet(clientId: string) {
 
     return record;
   } catch (err: any) {
-    const message = err?.message ?? "Could not create the Google Spreadsheet.";
+    const message = googleErrorMessage(err, "Could not create the Google Spreadsheet.");
     await prisma.clientGoogleSheet.update({
       where: { clientId },
       data: { status: "ERROR", lastSyncError: message },

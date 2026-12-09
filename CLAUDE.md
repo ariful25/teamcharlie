@@ -296,6 +296,15 @@ go in `.env` only (gitignored). Google Sheets sync
 account; a bare service account cannot create Drive files without a Google
 Workspace Shared Drive (confirmed by testing — fails with
 `storageQuotaExceeded` otherwise), so this team's setup uses OAuth2.
+Each company connects its own Google account in Settings, Integrations,
+Google (`/api/integrations/google/*`; refresh token encrypted in
+`TeamSettings.googleRefreshTokenEnc`, never sent to the browser);
+`GOOGLE_OAUTH_REFRESH_TOKEN` is only the fallback. Every exported function
+in `lib/google-sheets` runs inside `withGoogleForTeam()` so two companies
+never share a login. Google's `invalid_grant` means the login expired or was
+revoked (in "Testing" mode Google ends it after 7 days): it is shown as
+"Login expired" with a Reconnect button, never as the raw code
+(`npm run test:google`).
 
 ## Before considering a change done
 

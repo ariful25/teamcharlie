@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getSheetsClient } from "./client";
+import { getSheetsClient, withGoogleForClient, googleErrorMessage } from "./client";
 import { TABS, SYSTEM_COLUMNS, getPropertiesHeaderRow, registerCustomColumns } from "./columns";
 import { REQUIRED_KNOWLEDGE_FIELDS, isFieldFilled } from "@/lib/services/property-knowledge";
 
@@ -101,6 +101,12 @@ async function appendChangeLog(
 // other column position — a custom column an admin added — is read back
 // and written right back unchanged, never left blank and never dropped.
 export async function syncPropertyToSheet(propertyId: string, source: string = "SYSTEM"): Promise<void> {
+  const owner = await prisma.propertyKnowledgeItem.findUnique({ where: { id: propertyId }, select: { clientId: true } });
+  if (!owner) return;
+  return withGoogleForClient(owner.clientId, () => syncPropertyRow(propertyId, source));
+}
+
+async function syncPropertyRow(propertyId: string, source: string): Promise<void> {
   const property = await prisma.propertyKnowledgeItem.findUnique({
     where: { id: propertyId },
     include: { client: { include: { googleSheet: true } } },
@@ -168,7 +174,7 @@ export async function syncPropertyToSheet(propertyId: string, source: string = "
     prisma.clientGoogleSheet.update({ where: { clientId }, data: { lastSyncedAt: syncedAt, lastSyncError: null } }),
   ]);
 
-  await refreshDerivedTabs(clientId);
+  await refreshDerived(clientId);
 }
 
 // ---------- derived tabs (fully recomputed from the DB every time) ----------
@@ -273,6 +279,10 @@ async function refreshNotebookLm(spreadsheetId: string, clientId: string) {
 // custom columns are expected or preserved on them), so a full rebuild
 // every time is simpler and safer than an incremental diff.
 export async function refreshDerivedTabs(clientId: string): Promise<void> {
+  return withGoogleForClient(clientId, () => refreshDerived(clientId));
+}
+
+async function refreshDerived(clientId: string): Promise<void> {
   const sheet = await prisma.clientGoogleSheet.findUnique({ where: { clientId } });
   if (!sheet || sheet.status !== "CONNECTED" || !sheet.spreadsheetId) return;
   const spreadsheetId = sheet.spreadsheetId;
@@ -289,6 +299,10 @@ export { refreshNotebookLm as createNotebookLMView };
 // button, and safe to run any time (e.g. after connecting a spreadsheet for
 // a client that already had properties).
 export async function syncClientKnowledgeBase(clientId: string): Promise<{ synced: number; errors: number }> {
+  return withGoogleForClient(clientId, () => syncAll(clientId));
+}
+
+async function syncAll(clientId: string): Promise<{ synced: number; errors: number }> {
   const sheet = await prisma.clientGoogleSheet.findUnique({ where: { clientId } });
   if (!sheet || sheet.status !== "CONNECTED" || !sheet.spreadsheetId) {
     throw new Error("This client doesn't have a connected Google Sheet yet.");
@@ -299,15 +313,15 @@ export async function syncClientKnowledgeBase(clientId: string): Promise<{ synce
   let errors = 0;
   for (const item of items) {
     try {
-      await syncPropertyToSheet(item.id, "MANUAL_SYNC");
+      await syncPropertyRow(item.id, "MANUAL_SYNC");
       synced++;
     } catch (err: any) {
       errors++;
       await prisma.knowledgeSyncLog.create({
-        data: { clientId, propertyId: item.id, action: "SYNC_ERROR", source: "MANUAL_SYNC", message: err?.message ?? "Sync failed" },
+        data: { clientId, propertyId: item.id, action: "SYNC_ERROR", source: "MANUAL_SYNC", message: googleErrorMessage(err, "Sync failed") },
       });
     }
   }
-  await refreshDerivedTabs(clientId);
+  await refreshDerived(clientId);
   return { synced, errors };
 }

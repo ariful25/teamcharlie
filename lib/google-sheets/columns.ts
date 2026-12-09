@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getSheetsClient } from "./client";
+import { getSheetsClient, withGoogleForClient } from "./client";
 
 // ---------- Tabs ----------
 
@@ -121,6 +121,10 @@ export async function seedSystemColumnRegistry(spreadsheetId: string) {
 // deleted from the sheet just won't be in the header row next time, and a
 // once-registered column is never re-added on Charlie's own initiative.
 export async function registerCustomColumns(clientId: string, spreadsheetId: string): Promise<void> {
+  return withGoogleForClient(clientId, () => registerColumns(clientId, spreadsheetId));
+}
+
+async function registerColumns(clientId: string, spreadsheetId: string): Promise<void> {
   const [headerRow, configRows] = await Promise.all([
     getPropertiesHeaderRow(spreadsheetId),
     readConfigRows(spreadsheetId),

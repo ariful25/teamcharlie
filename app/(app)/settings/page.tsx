@@ -21,6 +21,11 @@ import { inboxStatus } from "@/lib/listing-health/inbox";
 import { ReviewSyncPanel } from "@/components/settings/review-sync-panel";
 import { PermissionsPanel } from "@/components/settings/permissions-panel";
 import { effective, parseGrants } from "@/lib/permissions/catalog";
+import { GoogleAccountPanel, type GoogleAccountState } from "@/components/settings/google-account-panel";
+import { ClientToolsOverview, type ClientToolRow } from "@/components/settings/client-tools-overview";
+import { checkGoogleLogin, googleSourceFor, hasOAuthClient } from "@/lib/google-sheets/client";
+import { googleRedirectUri } from "@/lib/google-sheets/connect";
+import { INTEGRATION_LABELS, INTEGRATION_PROVIDERS } from "@/lib/validations";
 
 export default async function SettingsPage() {
   const currentUser = await getCurrentUser();
@@ -120,6 +125,60 @@ export default async function SettingsPage() {
   const aiReady = !!aiConfig?.enabled && (aiConfig.provider === "OPENAI" ? aiConfig.hasOpenAiKey : aiConfig.hasAnthropicKey);
   const integrationStatus = (a: boolean, b: boolean): SettingsSection["status"] =>
     a && b ? { text: "Connected", tone: "ok" } : a || b ? { text: "Partial", tone: "warn" } : { text: "Not set up", tone: "off" };
+
+  // Settings, Integrations, Google: the company's Google account for the
+  // Knowledge Base sheets. Only its status reaches the browser.
+  const canManageGoogle = can(currentUser, "manageGoogleSheets");
+  const google: GoogleAccountState | null = canManageGoogle
+    ? await (async () => {
+        // Ask Google itself when the last answer is over 10 minutes old, so a
+        // dead login never shows as a green tick.
+        const { source } = await googleSourceFor(currentUser.teamId);
+        const last = await prisma.teamSettings.findUnique({ where: { teamId: currentUser.teamId }, select: { googleCheckedAt: true } });
+        if (source !== "none" && (!last?.googleCheckedAt || Date.now() - last.googleCheckedAt.getTime() > 10 * 60 * 1000)) {
+          await checkGoogleLogin(currentUser.teamId);
+        }
+        const [settings, failed] = await Promise.all([
+          prisma.teamSettings.findUnique({
+            where: { teamId: currentUser.teamId },
+            select: { googleAccountEmail: true, googleConnectedAt: true, googleCheckedAt: true, googleError: true },
+          }),
+          prisma.clientGoogleSheet.findMany({
+            where: { status: "ERROR", client: { teamId: currentUser.teamId, active: true } },
+            select: { client: { select: { id: true, name: true } } },
+            orderBy: { client: { name: "asc" } },
+          }),
+        ]);
+        return {
+          source,
+          email: source === "company" ? settings?.googleAccountEmail ?? null : null,
+          connectedAt: source === "company" ? settings?.googleConnectedAt?.toISOString() ?? null : null,
+          checkedAt: settings?.googleCheckedAt?.toISOString() ?? null,
+          error: settings?.googleError ?? null,
+          oauthReady: hasOAuthClient(),
+          redirectUri: googleRedirectUri(),
+          failedSheets: failed.map((f) => f.client),
+        };
+      })()
+    : null;
+
+  // Settings, Integrations, Client tools: which outside tools each client
+  // uses, set on the client's own page. One list instead of ten rows per client.
+  const canManageIntegrations = can(currentUser, "manageIntegrations");
+  const clientTools: ClientToolRow[] = canManageIntegrations
+    ? await (async () => {
+        const records = await prisma.clientIntegration.findMany({
+          where: { status: { not: "NOT_CONNECTED" }, client: { teamId: currentUser.teamId, active: true } },
+          select: { provider: true, status: true, client: { select: { id: true, name: true } } },
+          orderBy: { client: { name: "asc" } },
+        });
+        return INTEGRATION_PROVIDERS.map((provider) => ({
+          provider,
+          label: INTEGRATION_LABELS[provider],
+          clients: records.filter((r) => r.provider === provider).map((r) => ({ id: r.client.id, name: r.client.name, status: r.status })),
+        }));
+      })()
+    : [];
 
   // Settings, Permissions: admins only, never a box anyone can be given.
   const grants = parseGrants(team.settings?.permissions);
@@ -286,6 +345,37 @@ export default async function SettingsPage() {
             description: "Brings Airbnb bookings, changes, cancellations and reviews in from your Gmail for the Reviews pipeline. No Airbnb API needed. Guest messages are never read.",
             status: reviewSync.connected ? { text: "On", tone: "ok" as const } : { text: "Off", tone: "off" as const },
             content: <ReviewSyncPanel initial={reviewSync} />,
+          },
+        ]
+      : []),
+    ...(google
+      ? [
+          {
+            id: "google",
+            group: "Integrations" as const,
+            label: "Google",
+            description: "The Google account that creates and updates each client's Knowledge Base sheet.",
+            status: google.error
+              ? { text: "Expired", tone: "warn" as const }
+              : google.source === "none"
+                ? { text: "Not set up", tone: "off" as const }
+                : { text: "Connected", tone: "ok" as const },
+            content: <GoogleAccountPanel state={google} />,
+          },
+        ]
+      : []),
+    ...(canManageIntegrations
+      ? [
+          {
+            id: "client-tools",
+            group: "Integrations" as const,
+            label: "Client tools",
+            description: "Which outside tools each client uses. Set on each client's own page.",
+            status: (() => {
+              const n = new Set(clientTools.flatMap((t) => t.clients.map((c) => c.id))).size;
+              return n ? { text: `${n} ${n === 1 ? "client" : "clients"}`, tone: "ok" as const } : { text: "None yet", tone: "off" as const };
+            })(),
+            content: <ClientToolsOverview tools={clientTools} />,
           },
         ]
       : []),

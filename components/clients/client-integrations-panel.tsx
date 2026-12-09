@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CircleDashed, AlertCircle, Loader2 } from "lucide-react";
+import { CheckCircle2, AlertCircle, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,13 +12,15 @@ import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/shared/form-field";
 import { PRODUCT_NAME } from "@/lib/brand";
 
+type Status = "NOT_CONNECTED" | "NEEDS_AUTHORIZATION" | "CONNECTED" | "ERROR";
+
 type IntegrationRow = {
   provider: string;
   label: string;
   hasConnector: boolean;
   record: {
     id: string;
-    status: "NOT_CONNECTED" | "NEEDS_AUTHORIZATION" | "CONNECTED" | "ERROR";
+    status: Status;
     note: string | null;
     connectedAt: string | null;
     lastCheckedAt: string | null;
@@ -26,76 +28,85 @@ type IntegrationRow = {
   } | null;
 };
 
-const STATUS_META: Record<string, { label: string; tone: Tone; icon: typeof CheckCircle2 }> = {
-  CONNECTED: { label: "Externally Configured", tone: "success", icon: CheckCircle2 },
-  NEEDS_AUTHORIZATION: { label: "Needs Authorization", tone: "warning", icon: AlertCircle },
-  ERROR: { label: "Error", tone: "danger", icon: AlertCircle },
-  NOT_CONNECTED: { label: "Not Connected", tone: "neutral", icon: CircleDashed },
+const STATUS_META: Record<Status, { label: string; tone: Tone }> = {
+  CONNECTED: { label: "Set up", tone: "success" },
+  NEEDS_AUTHORIZATION: { label: "Needs sign-in", tone: "warning" },
+  ERROR: { label: "Error", tone: "danger" },
+  NOT_CONNECTED: { label: "Not used", tone: "neutral" },
 };
 
-async function submitJson(url: string, method: string, payload?: Record<string, any>) {
-  const res = await fetch(url, {
-    method,
-    headers: payload ? { "Content-Type": "application/json" } : undefined,
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? "Request failed");
-  return data;
+const STATUS_OPTIONS = (["CONNECTED", "NEEDS_AUTHORIZATION", "ERROR", "NOT_CONNECTED"] as Status[]).map((value) => ({
+  value,
+  label: STATUS_META[value].label,
+}));
+
+function inUse(row: IntegrationRow) {
+  return !!row.record && row.record.status !== "NOT_CONNECTED";
 }
 
-function ConfigureModal({ clientId, row }: { clientId: string; row: IntegrationRow }) {
+// Adds a tool (pick one) or edits one (fixed). "Not used" takes it off the card.
+function ToolDialog({ clientId, rows, row }: { clientId: string; rows: IntegrationRow[]; row?: IntegrationRow }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<string>(row.record?.status ?? "NOT_CONNECTED");
+  const [provider, setProvider] = useState(row?.provider ?? rows[0]?.provider ?? "");
+  const [status, setStatus] = useState<Status>(row?.record?.status ?? "CONNECTED");
   const [submitting, setSubmitting] = useState(false);
+  const current = rows.find((r) => r.provider === provider) ?? row;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!current) return;
     setSubmitting(true);
-    const form = new FormData(event.currentTarget);
-    const note = String(form.get("note") ?? "").trim() || null;
-    try {
-      await submitJson(`/api/clients/${clientId}/integrations/${row.provider}`, "PATCH", { status, note });
-      toast.success(`${row.label} updated`);
-      setOpen(false);
-      router.refresh();
-    } catch (err: any) {
-      toast.error(err.message);
-      setSubmitting(false);
-    }
+    const note = String(new FormData(event.currentTarget).get("note") ?? "").trim() || null;
+    const res = await fetch(`/api/clients/${clientId}/integrations/${current.provider}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, note }),
+    });
+    setSubmitting(false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return toast.error(data.error ?? "Couldn't save");
+    toast.success(status === "NOT_CONNECTED" ? `${current.label} removed` : `${current.label} saved`);
+    setOpen(false);
+    router.refresh();
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="h-8 px-3 text-xs">
-          {row.record ? "Update" : "Connect"}
-        </Button>
+        {row ? (
+          <Button variant="ghost" size="sm" aria-label={`Edit ${row.label}`}>
+            Edit
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm">
+            <Plus className="h-3.5 w-3.5" /> Add tool
+          </Button>
+        )}
       </DialogTrigger>
-      <DialogContent title={`${row.label} connection status`} className="max-w-md">
+      <DialogContent title={row ? row.label : "Add a tool"} className="max-w-md">
         <form onSubmit={handleSubmit} className="space-y-3">
           <p className="text-xs text-muted-foreground">
-            {row.hasConnector
-              ? "Set this once the connection is set up."
-              : `${PRODUCT_NAME} has no automated ${row.label} connector yet. This only records the status for team visibility; it does not give ${PRODUCT_NAME} access. Set it up directly in ${row.label}, then mark it "Externally Configured" here.`}
+            This records how the client is set up. It doesn&apos;t give {PRODUCT_NAME} access to the tool.
           </p>
+          {!row && (
+            <Field label="Tool">
+              <Select value={provider} onValueChange={setProvider} options={rows.map((r) => ({ value: r.provider, label: r.label }))} />
+            </Field>
+          )}
           <Field label="Status">
-            <Select
-              value={status}
-              onValueChange={setStatus}
-              options={[
-                { value: "NOT_CONNECTED", label: "Not Connected" },
-                { value: "NEEDS_AUTHORIZATION", label: "Needs Authorization" },
-                { value: "CONNECTED", label: "Externally Configured" },
-                { value: "ERROR", label: "Error" },
-              ]}
-            />
+            <Select value={status} onValueChange={(v) => setStatus(v as Status)} options={row ? STATUS_OPTIONS : STATUS_OPTIONS.filter((o) => o.value !== "NOT_CONNECTED")} />
           </Field>
           <Field label="Note (optional)">
-            <input name="note" defaultValue={row.record?.note ?? ""} className={inputClass} placeholder="e.g. account email, workspace name" />
+            <input
+              key={current?.provider}
+              name="note"
+              defaultValue={current?.record?.note ?? ""}
+              className={inputClass}
+              placeholder="Account email or workspace name"
+            />
           </Field>
-          <Button type="submit" disabled={submitting} className="w-full">
+          <Button type="submit" disabled={submitting || !current} className="w-full">
             {submitting ? "Saving..." : "Save"}
           </Button>
         </form>
@@ -104,49 +115,8 @@ function ConfigureModal({ clientId, row }: { clientId: string; row: IntegrationR
   );
 }
 
-function IntegrationRowItem({ clientId, row, canManage }: { clientId: string; row: IntegrationRow; canManage: boolean }) {
-  const [testing, setTesting] = useState(false);
-  const status = row.record?.status ?? "NOT_CONNECTED";
-  const meta = STATUS_META[status];
-  const Icon = meta.icon;
-
-  async function testConnection() {
-    setTesting(true);
-    try {
-      const result = await submitJson(`/api/clients/${clientId}/integrations/${row.provider}/test`, "POST");
-      toast[result.ok ? "success" : "info"](result.message);
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setTesting(false);
-    }
-  }
-
-  return (
-    <div className="flex items-center justify-between gap-3 border-t border-border/60 px-5 py-3 text-sm first:border-0">
-      <div className="min-w-0">
-        <p className="font-medium">{row.label}</p>
-        {row.record?.note && <p className="truncate text-xs text-muted-foreground">{row.record.note}</p>}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Badge tone={meta.tone}>
-          <Icon className="h-3 w-3" /> {meta.label}
-        </Badge>
-        {canManage && row.record && (
-          <button
-            disabled={testing}
-            onClick={testConnection}
-            className="rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground transition hover:bg-muted/40 disabled:opacity-50"
-          >
-            {testing ? <Loader2 className="h-3 w-3 animate-spin" /> : "Test Connection"}
-          </button>
-        )}
-        {canManage && <ConfigureModal clientId={clientId} row={row} />}
-      </div>
-    </div>
-  );
-}
-
+// The client's outside tools. Only the ones in use are listed; the
+// company-wide view is Settings, Integrations, Client tools.
 export function ClientIntegrationsPanel({
   clientId,
   integrations,
@@ -156,15 +126,37 @@ export function ClientIntegrationsPanel({
   integrations: IntegrationRow[];
   canManage: boolean;
 }) {
+  const used = integrations.filter(inUse);
+  const unused = integrations.filter((r) => !inUse(r));
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Integrations</CardTitle>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardTitle>Tools</CardTitle>
+        {canManage && unused.length > 0 && <ToolDialog clientId={clientId} rows={unused} />}
       </CardHeader>
       <CardContent className="p-0">
-        {integrations.map((row) => (
-          <IntegrationRowItem key={row.provider} clientId={clientId} row={row} canManage={canManage} />
-        ))}
+        {used.length === 0 ? (
+          <p className="px-5 pb-5 text-sm text-muted-foreground">No tools recorded for this client.</p>
+        ) : (
+          used.map((row) => {
+            const meta = STATUS_META[row.record!.status];
+            const Icon = row.record!.status === "CONNECTED" ? CheckCircle2 : AlertCircle;
+            return (
+              <div key={row.provider} className="flex items-center justify-between gap-3 border-t border-border/60 px-5 py-3 text-sm first:border-0">
+                <div className="min-w-0">
+                  <p className="font-medium">{row.label}</p>
+                  {row.record?.note && <p className="truncate text-xs text-muted-foreground">{row.record.note}</p>}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Badge tone={meta.tone}>
+                    <Icon className="h-3 w-3" /> {meta.label}
+                  </Badge>
+                  {canManage && <ToolDialog clientId={clientId} rows={integrations} row={row} />}
+                </div>
+              </div>
+            );
+          })
+        )}
       </CardContent>
     </Card>
   );

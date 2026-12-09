@@ -12,7 +12,7 @@
     "test:people": "tsx scripts/test-people.ts",
     "test:tasks": "tsx scripts/test-tasks.ts",
     "test:reviews": "tsx scripts/test-reviews.ts",
-    "test:unit": "npm run -s test:attendance && npm run -s test:listing-health && npm run -s test:payroll && npm run -s test:people && npm run -s test:tasks && npm run -s test:reviews && npm run -s test:push && npm run -s test:portal && npm run -s test:performance && npm run -s test:permissions && npm run -s test:discord",
+    "test:unit": "npm run -s test:attendance && npm run -s test:listing-health && npm run -s test:payroll && npm run -s test:people && npm run -s test:tasks && npm run -s test:reviews && npm run -s test:push && npm run -s test:portal && npm run -s test:performance && npm run -s test:permissions && npm run -s test:discord && npm run -s test:google",
     "test:push": "tsx scripts/test-push.ts",
     "test:portal": "tsx scripts/test-portal.ts",
     "test:security": "tsx scripts/test-security.ts",
@@ -29,6 +29,7 @@
     "kb:normalize-urls": "tsx scripts/normalize-knowledge-base-urls.ts",
     "google:oauth-setup": "tsx scripts/google-oauth-setup.ts",
     "test:discord": "tsx scripts/test-discord.ts",
+    "test:google": "tsx scripts/test-google.ts",
     "test:discord-routing": "tsx scripts/test-discord-routing.ts"
   },
   "postinstall": "prisma generate",
