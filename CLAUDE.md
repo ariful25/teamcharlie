@@ -150,6 +150,32 @@ review" means reviewed-but-hidden (task: review the guest to reveal it).
 (also in CI). When Airbnb changes a layout, add the new real email as a
 fixture first.
 
+## PMS connections (Guesty, Hostaway, Hospitable)
+
+Each client can connect its own PMS account on the client page (Tools card,
+Connect PMS; `manageIntegrations`, admin by default). It is **read only**:
+Charlie HQ never writes to the PMS and never messages guests. Keys are
+encrypted in `ClientIntegration.credentialsEnc` (tokens in `accessTokenEnc`)
+and never sent to the browser. Readers are pure in `lib/pms/read.ts`
+(`npm run test:pms`), HTTP in `lib/pms/clients.ts`, the sync in
+`lib/pms/sync.ts`; a daily cron (`/api/cron/pms-sync`) plus "Sync now".
+What lands, always on that client only:
+- Listings link to Knowledge Base items by Airbnb listing id (or create one
+  as Needs review). PMS details only fill **empty** fields, never overwrite.
+- Only **Airbnb** reservations and reviews are used for now; other channels
+  are counted and skipped. Stays go into the Reviews pipeline by HM code.
+- Reviews dedupe by PMS id, or by the same text on the same listing (so an
+  emailed review isn't added twice). A rating we can't read goes to the
+  Review inbox, never guessed. A review already answered in the PMS gets no
+  "respond" task (`RESPONDED` stay event).
+Provider facts that shaped it: Guesty allows 5 logins a day per key (the
+token is kept and reused; `tokenRequestedAt` enforces it); Hostaway rates
+Airbnb reviews out of 10; Hospitable needs a paid plan and one reservations
+call per property. Guesty's review layout is undocumented: that fixture is
+an assumption until a real one is seen. `npm run test:pms-sync` runs every
+provider end to end against a fake PMS (`PMS_FAKE_BASE_URL`, localhost
+only, ignored on Vercel) on a local DB (also in CI).
+
 ## Task board visibility
 
 `lib/tasks/visibility.ts` decides what's on the board (`npm run test:tasks`):

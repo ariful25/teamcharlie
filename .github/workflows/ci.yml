@@ -66,6 +66,9 @@ jobs:
       - name: Each team's Discord messages reach only its own channel
         run: npm run test:discord-routing
 
+      - name: Guesty, Hostaway and Hospitable sync into one client only (fake PMS)
+        run: npm run test:pms-sync
+
       - name: Build
         run: npx next build
 

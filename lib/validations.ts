@@ -175,6 +175,8 @@ export const clientSchema = z.object({
 // has a real connector — see lib/services/integrations.ts.
 export const INTEGRATION_PROVIDERS = [
   "GUESTY",
+  "HOSTAWAY",
+  "HOSPITABLE",
   "AIRBNB",
   "CLICKUP",
   "WHATSAPP",
@@ -192,6 +194,8 @@ export const INTEGRATION_PROVIDERS = [
 // server-only). lib/services/integrations.ts re-exports this.
 export const INTEGRATION_LABELS: Record<(typeof INTEGRATION_PROVIDERS)[number], string> = {
   GUESTY: "Guesty",
+  HOSTAWAY: "Hostaway",
+  HOSPITABLE: "Hospitable",
   AIRBNB: "Airbnb (official API)",
   CLICKUP: "ClickUp",
   WHATSAPP: "WhatsApp",

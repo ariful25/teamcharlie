@@ -164,6 +164,10 @@ async function main() {
         ["PATCH", `/api/reviews/${v.review.id}`, { rating: 1 }],
         ["POST", `/api/reviews/stays`, { guestName: "x", propertyId: v.property.id, checkOut: "2026-10-20" }],
         ["POST", `/api/listing-health/reviews/paste`, { action: "read", clientId: v.client.id, text: "Sam\nOctober 2026\nGreat stay" }],
+        // Pointing our client at the attacker's own PMS account, or reading ours.
+        ["POST", `/api/clients/${v.client.id}/pms/HOSPITABLE`, { token: "attacker-token-long-enough-to-pass" }],
+        ["POST", `/api/clients/${v.client.id}/pms/HOSPITABLE/sync`, {}],
+        ["DELETE", `/api/clients/${v.client.id}/pms/HOSPITABLE`],
       ];
       for (const [m, p, b] of attempts) {
         const r = await mallory.req(m, p, b);
@@ -171,6 +175,7 @@ async function main() {
       }
       const after = await prisma.client.findUniqueOrThrow({ where: { id: v.client.id } });
       assert.notEqual(after.name, "pwned");
+      assert.equal(await prisma.clientIntegration.count({ where: { clientId: v.client.id, credentialsEnc: { not: null } } }), 0, "no PMS key was saved on our client");
       assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: v.users.EMPLOYEE.id } })).role, "EMPLOYEE");
     });
 
@@ -190,6 +195,8 @@ async function main() {
         ["POST", `/api/people/${me}/items`, { type: "event", kind: "PRAISE", title: "self" }],
         ["PUT", `/api/reviews/templates`, { key: "FOLLOW_UP", body: "x" }],
         ["POST", `/api/invites`, { email: `x-${run}@example.test`, role: "ADMIN" }],
+        ["POST", `/api/clients/${victim.client.id}/pms/HOSTAWAY`, { accountId: "123", apiKey: "employee-key-123" }],
+        ["POST", `/api/clients/${victim.client.id}/pms/HOSTAWAY/sync`, {}],
       ];
       for (const [m, p, b] of attempts) {
         const r = await emp.req(m, p, b);

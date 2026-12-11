@@ -267,9 +267,11 @@ export async function resolveInboxItem(teamId: string, actorId: string, id: stri
   if (!listing) throw new ListingHealthError("Listing not found.", 404);
   const reviewDate = new Date(`${item.receivedAt.toISOString().slice(0, 10)}T00:00:00Z`);
   const fingerprint = reviewFingerprint({ rating: d.rating, comment: d.comment, reviewDate });
+  // A review from a PMS sync keeps its PMS id, so the next sync knows it.
+  const pms = item.externalId?.startsWith("pms:") ? item.externalId.slice(4) : null;
   const review = await prisma.listingReview.upsert({
     where: { propertyId_fingerprint: { propertyId: listing.id, fingerprint } },
-    create: { propertyId: listing.id, source: "EMAIL", rating: d.rating, comment: d.comment, guestName: d.guestName || null, reviewDate, fingerprint, createdById: actorId },
+    create: { propertyId: listing.id, source: pms ? pms.split(":")[0].toUpperCase() : "EMAIL", externalId: pms, rating: d.rating, comment: d.comment, guestName: d.guestName || null, reviewDate, fingerprint, createdById: actorId },
     update: {},
   });
   await prisma.reviewInboxItem.update({ where: { id }, data: { status: "SAVED", propertyId: listing.id, reviewId: review.id } });

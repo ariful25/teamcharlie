@@ -79,6 +79,8 @@ async function syncStayTask(stayId: string, actorId: string | null) {
   // Don't recreate a step someone already completed (e.g. the follow-up task).
   const done = await prisma.task.findFirst({ where: { teamId: stay.teamId, sourceRef: stayRef(stay.id, want.key), deletedAt: null } });
   if (done) return;
+  // Already answered in the PMS: no task to respond.
+  if (want.key === "respond" && (await prisma.stayEvent.findFirst({ where: { stayId: stay.id, kind: "RESPONDED" }, select: { id: true } }))) return;
 
   const templates = await getTemplates(stay.teamId);
   const listing = stay.property?.listingName ?? stay.property?.internalName ?? "your stay";
@@ -493,4 +495,82 @@ export async function updateReview(teamId: string, reviewId: string, raw: unknow
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new ListingHealthError("An identical review is already saved for this listing.", 409);
     throw err;
   }
+}
+
+/* ------------------------------------------------------------- PMS sync */
+
+/**
+ * A reservation read from the client's PMS (lib/pms/sync.ts). Same rules as
+ * the Airbnb emails: one stay per confirmation code per team, cancellations
+ * move it to CANCELLED, changed dates are logged. Returns what happened.
+ */
+export async function upsertStayFromPms(
+  teamId: string,
+  input: { provider: string; reservationId: string; confirmationCode: string; propertyId: string; guestName: string | null; guests: number | null; checkIn: string | null; checkOut: string | null; cancelled: boolean },
+): Promise<"created" | "updated" | "unchanged"> {
+  const label = input.provider[0].toUpperCase() + input.provider.slice(1);
+  const existing = await prisma.guestStay.findUnique({ where: { teamId_confirmationCode: { teamId, confirmationCode: input.confirmationCode } } });
+  if (!existing) {
+    if (input.cancelled) return "unchanged"; // never seen and already cancelled: nothing to track
+    const stay = await prisma.guestStay.create({
+      data: {
+        teamId,
+        confirmationCode: input.confirmationCode,
+        guestName: input.guestName ?? "Guest",
+        guests: input.guests,
+        propertyId: input.propertyId,
+        checkIn: input.checkIn ? day(input.checkIn) : null,
+        checkOut: input.checkOut ? day(input.checkOut) : null,
+        stage: "BOOKED",
+        pmsProvider: input.provider,
+        pmsReservationId: input.reservationId,
+      },
+    });
+    await log(stay.id, "BOOKED", `From ${label}`);
+    return "created";
+  }
+
+  const data: Prisma.GuestStayUpdateInput = {};
+  const changes: string[] = [];
+  if (!existing.pmsProvider) Object.assign(data, { pmsProvider: input.provider, pmsReservationId: input.reservationId });
+  if (!existing.propertyId) data.property = { connect: { id: input.propertyId } };
+  if (input.guests && input.guests !== existing.guests) data.guests = input.guests;
+  if ((!existing.guestName || existing.guestName === "Guest") && input.guestName) data.guestName = input.guestName;
+  if (input.checkIn && existing.checkIn?.toISOString().slice(0, 10) !== input.checkIn) {
+    data.checkIn = day(input.checkIn);
+    changes.push(`check-in ${existing.checkIn?.toISOString().slice(0, 10) ?? "?"} → ${input.checkIn}`);
+  }
+  if (input.checkOut && existing.checkOut?.toISOString().slice(0, 10) !== input.checkOut) {
+    data.checkOut = day(input.checkOut);
+    changes.push(`checkout ${existing.checkOut?.toISOString().slice(0, 10) ?? "?"} → ${input.checkOut}`);
+  }
+
+  if (input.cancelled && existing.stage !== "CANCELLED") {
+    await moveStay(existing.id, "CANCELLED", null, data, `Cancelled in ${label}`);
+    return "updated";
+  }
+  if (!Object.keys(data).length) return "unchanged";
+  await prisma.guestStay.update({ where: { id: existing.id }, data });
+  if (changes.length) await log(existing.id, "ALTERED", `${label}: ${changes.join(", ")}`);
+  return "updated";
+}
+
+/**
+ * Ties a review from the PMS to its stay by confirmation code (falling back
+ * to guest and checkout day), moving the stay to REVIEWED. A review the team
+ * already answered in the PMS doesn't get a "respond" task.
+ */
+export async function linkPmsReview(
+  teamId: string,
+  review: { id: string; propertyId: string; guestName: string | null; rating: number; reviewDate: Date | null; respondedAt: Date | null },
+  confirmationCode: string | null,
+) {
+  const byCode = confirmationCode ? await prisma.guestStay.findUnique({ where: { teamId_confirmationCode: { teamId, confirmationCode } } }) : null;
+  const stay = byCode ?? (await findStayForGuest(teamId, review.propertyId, review.guestName, review.reviewDate ?? new Date(), 30));
+  if (!stay || stay.teamId !== teamId || stay.reviewId) return null;
+  await prisma.listingReview.update({ where: { id: review.id }, data: { stayId: stay.id } });
+  // Logged first, so moving to Reviewed doesn't open a "respond" task.
+  if (review.respondedAt) await log(stay.id, "RESPONDED", "Answered in the PMS");
+  await moveStay(stay.id, "REVIEWED", null, { rating: review.rating, reviewId: review.id, guestReviewedAt: review.reviewDate ?? new Date() }, `${review.rating}★`);
+  return stay.id;
 }

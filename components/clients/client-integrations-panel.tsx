@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { Field, inputClass } from "@/components/shared/form-field";
 import { PRODUCT_NAME } from "@/lib/brand";
+import { ClientPmsPanel, type PmsRow } from "./client-pms-panel";
 
 type Status = "NOT_CONNECTED" | "NEEDS_AUTHORIZATION" | "CONNECTED" | "ERROR";
 
@@ -26,6 +27,7 @@ type IntegrationRow = {
     lastCheckedAt: string | null;
     lastError: string | null;
   } | null;
+  pms?: { connected: boolean; lastSyncedAt: string | null; summary: unknown } | null;
 };
 
 const STATUS_META: Record<Status, { label: string; tone: Tone }> = {
@@ -126,8 +128,20 @@ export function ClientIntegrationsPanel({
   integrations: IntegrationRow[];
   canManage: boolean;
 }) {
-  const used = integrations.filter(inUse);
-  const unused = integrations.filter((r) => !inUse(r));
+  // A real PMS connection shows in its own panel, not as a manual record.
+  const used = integrations.filter((r) => inUse(r) && !r.pms?.connected);
+  const unused = integrations.filter((r) => !inUse(r) && !r.pms);
+  const pmsRows: PmsRow[] = integrations
+    .filter((r) => r.pms)
+    .map((r) => ({
+      provider: r.provider as PmsRow["provider"],
+      label: r.label,
+      connected: !!r.pms?.connected,
+      status: r.record?.status ?? null,
+      lastError: r.record?.lastError ?? null,
+      lastSyncedAt: r.pms?.lastSyncedAt ?? null,
+      summary: (r.pms?.summary as PmsRow["summary"]) ?? null,
+    }));
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
@@ -135,6 +149,7 @@ export function ClientIntegrationsPanel({
         {canManage && unused.length > 0 && <ToolDialog clientId={clientId} rows={unused} />}
       </CardHeader>
       <CardContent className="p-0">
+        {pmsRows.length > 0 && <ClientPmsPanel clientId={clientId} rows={pmsRows} canManage={canManage} />}
         {used.length === 0 ? (
           <p className="px-5 pb-5 text-sm text-muted-foreground">No tools recorded for this client.</p>
         ) : (

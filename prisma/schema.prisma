@@ -157,6 +157,8 @@ enum ClientWorkspaceTemplate {
 // No credentials are ever stored against this model.
 enum IntegrationProvider {
   GUESTY
+  HOSTAWAY
+  HOSPITABLE
   AIRBNB
   CLICKUP
   WHATSAPP
@@ -462,6 +464,19 @@ model ClientIntegration {
   connectedAt   DateTime?
   lastCheckedAt DateTime?
   lastError     String?
+
+  // A real read-only connection to the client's own PMS (lib/pms/): Guesty,
+  // Hostaway or Hospitable. Keys and tokens are encrypted (lib/crypto.ts) and
+  // never sent to the browser. Null on the manual "Set up" records.
+  credentialsEnc       String?
+  accessTokenEnc       String?
+  accessTokenExpiresAt DateTime?
+  // Guesty allows 5 logins a day per key: when we asked, newest last.
+  tokenRequestedAt     DateTime[] @default([])
+  connectedById        String?
+  lastSyncedAt         DateTime?
+  // What the last sync did, for the client page: counts and skipped reasons.
+  lastSyncSummary      Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -780,7 +795,13 @@ model PropertyKnowledgeItem {
   calendarError    String?
   calendarBlocks   CalendarBlock[]
 
+  // The same listing in the client's PMS (lib/pms/), once linked by its
+  // Airbnb listing ID. Details from the PMS only fill empty fields.
+  pmsProvider  String?
+  pmsListingId String?
+
   @@unique([clientId, airbnbUrl])
+  @@unique([clientId, pmsProvider, pmsListingId])
   @@index([clientId])
   @@index([clientId, status])
   @@index([clientId, createdAt])
@@ -1128,6 +1149,9 @@ model ListingReview {
   privateNote String?
   // Duplicate guard for re-imports: hash of date + rating + comment.
   fingerprint String
+  // The review's id in the PMS it came from ("hostaway:28164863"), so a
+  // re-sync never adds it twice.
+  externalId  String?
   // The stay this review belongs to (review pipeline), and when the team
   // posted its public response on Airbnb.
   stayId      String?
@@ -1434,6 +1458,10 @@ model GuestStay {
   roomCents         Int?
   payoutCents       Int?
   bookedNights      Int?
+  // Set when the stay came from (or was matched by) a PMS sync: "guesty",
+  // "hostaway" or "hospitable", and that system's reservation id.
+  pmsProvider       String?
+  pmsReservationId  String?
   events            StayEvent[]
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt

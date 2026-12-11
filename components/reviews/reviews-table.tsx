@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import type { ReviewHub } from "@/lib/reviews/queries";
 
 type Review = ReviewHub["reviews"][number];
-const SOURCE: Record<string, string> = { EMAIL: "Email", PASTE: "Pasted", IMPORT: "CSV", MANUAL: "Manual" };
+const SOURCE: Record<string, string> = { EMAIL: "Email", PASTE: "Pasted", IMPORT: "CSV", MANUAL: "Manual", GUESTY: "Guesty", HOSTAWAY: "Hostaway", HOSPITABLE: "Hospitable" };
 
 export function ReviewsTable({ reviews }: { reviews: Review[] }) {
   const [stars, setStars] = useState("all");

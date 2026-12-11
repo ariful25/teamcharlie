@@ -22,6 +22,8 @@ export { INTEGRATION_LABELS };
 // generic error.
 export const INTEGRATION_HAS_CONNECTOR: Record<IntegrationProviderId, boolean> = {
   GUESTY: false,
+  HOSTAWAY: false,
+  HOSPITABLE: false,
   AIRBNB: false,
   CLICKUP: false,
   WHATSAPP: false,
@@ -48,6 +50,9 @@ export type ClientIntegrationOverviewRow = {
     lastCheckedAt: Date | null;
     lastError: string | null;
   } | null;
+  // Guesty, Hostaway and Hospitable can really connect (lib/pms/). Only the
+  // status reaches the page: never the key.
+  pms: { connected: boolean; lastSyncedAt: Date | null; summary: unknown } | null;
 };
 
 // Merges the full provider registry with whatever ClientIntegration rows
@@ -73,6 +78,9 @@ export async function getClientIntegrationOverview(clientId: string): Promise<Cl
             lastCheckedAt: record.lastCheckedAt,
             lastError: record.lastError,
           }
+        : null,
+      pms: ["GUESTY", "HOSTAWAY", "HOSPITABLE"].includes(provider)
+        ? { connected: !!record?.credentialsEnc, lastSyncedAt: record?.lastSyncedAt ?? null, summary: record?.lastSyncSummary ?? null }
         : null,
     };
   });
