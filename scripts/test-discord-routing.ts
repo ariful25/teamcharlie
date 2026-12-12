@@ -99,7 +99,47 @@ async function main() {
       await notify.sendTeamTest({ teamId: company.id, squadId: alfa.id }, "Alfa");
       assert.deepEqual(posts.map((p) => p.path).sort(), ["/alfa", "/bravo"]);
     });
+
+    await test("an owner's request goes to their client's team channel, assigned to that team's lead", async () => {
+      const { createClientRequest } = await import("../lib/portal/requests");
+      const mk = (name: string, role: "TEAM_LEAD" | "EMPLOYEE", squadId: string, createdAt: Date) =>
+        prisma.user.create({ data: { name, email: `${name.toLowerCase()}-${tag}@example.test`, passwordHash: "x", role, teamId: company.id, squadId, createdAt } });
+      const lead = await mk("Bea", "TEAM_LEAD", bravo.id, new Date("2026-01-01T00:00:00Z"));
+      await mk("Ben", "TEAM_LEAD", bravo.id, new Date("2026-06-01T00:00:00Z")); // newer lead
+      await mk("Bob", "EMPLOYEE", bravo.id, new Date("2025-01-01T00:00:00Z"));
+      await mk("Ada", "TEAM_LEAD", alfa.id, new Date("2025-01-01T00:00:00Z")); // other team
+      const client = await prisma.client.create({ data: { name: `Owner client ${tag}`, teamId: company.id, squadId: bravo.id } });
+      const owner = await prisma.clientUser.create({ data: { teamId: company.id, clientId: client.id, name: "Olivia", email: `olivia-${tag}@example.test`, passwordHash: "x" } });
+      const request = await createClientRequest(
+        { id: owner.id, name: owner.name, email: owner.email, clientId: client.id, clientName: client.name, teamId: company.id },
+        { kind: "OTHER", message: "Please check the hot tub." }
+      );
+      assert.ok(request && !("taskId" in request), "the owner gets the request back, not internal ids");
+      const t = await prisma.task.findFirstOrThrow({ where: { teamId: company.id, sourceRef: `creq:${request!.id}` } });
+      assert.equal(t.assignedUserId, lead.id, "the longest-serving lead of the client's team");
+      assert.deepEqual(posts.map((p) => p.path), ["/bravo"]);
+      assert.match(posts[0].content, /asked for help/);
+      assert.match(posts[0].content, /Olivia \(owner\)/);
+    });
+
+    await test("a client with no team lead: the request still lands, unassigned", async () => {
+      const { createClientRequest } = await import("../lib/portal/requests");
+      const client = await prisma.client.create({ data: { name: `Delta client ${tag}`, teamId: company.id, squadId: delta.id } });
+      const owner = await prisma.clientUser.create({ data: { teamId: company.id, clientId: client.id, name: "Dan", email: `dan-${tag}@example.test`, passwordHash: "x" } });
+      const request = await createClientRequest(
+        { id: owner.id, name: owner.name, email: owner.email, clientId: client.id, clientName: client.name, teamId: company.id },
+        { kind: "OTHER", message: "Hello" }
+      );
+      const t = await prisma.task.findFirstOrThrow({ where: { teamId: company.id, sourceRef: `creq:${request!.id}` } });
+      assert.equal(t.assignedUserId, null);
+      assert.equal(posts.length, 0, "Delta has no channel");
+    });
   } finally {
+    await prisma.task.deleteMany({ where: { teamId: { in: [company.id, other.id] } } });
+    await prisma.clientRequest.deleteMany({ where: { teamId: { in: [company.id, other.id] } } });
+    await prisma.clientUser.deleteMany({ where: { teamId: { in: [company.id, other.id] } } });
+    await prisma.client.deleteMany({ where: { teamId: { in: [company.id, other.id] } } });
+    await prisma.user.deleteMany({ where: { teamId: { in: [company.id, other.id] } } });
     await prisma.squad.deleteMany({ where: { teamId: { in: [company.id, other.id] } } });
     await prisma.team.deleteMany({ where: { id: { in: [company.id, other.id] } } });
     server.close();

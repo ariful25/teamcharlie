@@ -11,9 +11,9 @@ export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
 
 /** The task an owner's request becomes on their team's board. */
 export function requestTask(kind: RequestKind, clientName: string, listingName: string | null, message: string) {
-  const what = { KNOWLEDGE_BASE: "update property details", LISTING: "change the listing", REVIEW: "look at a review", OTHER: "help" }[kind];
+  const what = { KNOWLEDGE_BASE: "to update property details", LISTING: "to change the listing", REVIEW: "to look at a review", OTHER: "for help" }[kind];
   return {
-    title: `${clientName} asked to ${what}${listingName ? `: ${listingName}` : ""}`.slice(0, 140),
+    title: `${clientName} asked ${what}${listingName ? `: ${listingName}` : ""}`.slice(0, 140),
     description: message,
     // A client waiting on us is never "low".
     priority: kind === "REVIEW" ? ("IMPORTANT" as const) : ("NORMAL" as const),

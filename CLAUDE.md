@@ -79,7 +79,9 @@ reviews and property details; every read is an explicit `select` in
 notes, AI notes, staff, tasks, guest private feedback, other clients. Codes
 typed into free text are hidden by `hideCodes()` (`lib/portal/rules.ts`,
 `npm run test:portal`). Owners never edit data: a request becomes a task
-for the client's team (`sourceRef creq:<id>`), and completing it marks the
+for the client's team (`sourceRef creq:<id>`), assigned to that team's
+longest-serving active lead (unassigned if none), posted to the team's
+Discord channel and pushed to the lead's phone; completing it marks the
 request done. Admin or the client's own team lead invites owners from the
 client page (Owner portal card). `lib/portal/session.ts` re-reads the owner
 on every request. Streamed pages answer 200 even when they crash, so portal

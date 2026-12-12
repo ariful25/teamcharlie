@@ -15,7 +15,7 @@ test("an owner request becomes a clear task for the team", () => {
   assert.equal(t.description, "Wi-Fi password changed");
   assert.equal(t.priority, "NORMAL");
   assert.equal(requestTask("REVIEW", "Midwest", null, "x").priority, "IMPORTANT", "a review worry is never left at normal");
-  assert.equal(requestTask("OTHER", "Midwest", null, "x").title, "Midwest asked to help");
+  assert.equal(requestTask("OTHER", "Midwest", null, "x").title, "Midwest asked for help");
   assert.ok(requestTask("LISTING", "M".repeat(200), "L", "x").title.length <= 140);
 });
 
